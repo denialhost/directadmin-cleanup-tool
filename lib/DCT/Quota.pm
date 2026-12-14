@@ -19,27 +19,51 @@ sub get_quota {
   my $used_mb  = $usage->{quota};
   $used_mb = $usage->{disk} if !defined $used_mb || $used_mb eq '';
 
-  my ($used_bytes, $limit_bytes, $free_bytes);
+  my ($used_bytes, $limit_bytes, $free_bytes, $unlimited, $source, $note);
+  my $have_da = (defined $limit_mb && length $limit_mb) || (defined $used_mb && length $used_mb);
 
-  if (defined $used_mb && $used_mb =~ /^[0-9]+(?:\.[0-9]+)?$/) {
-    $used_bytes = int($used_mb * 1048576);
+  if ($have_da) {
+    $source = 'user.conf+user.usage';
+    if (defined $used_mb && $used_mb =~ /^[0-9]+(?:\.[0-9]+)?$/) {
+      $used_bytes = int($used_mb * 1048576);
+    }
+    if (defined $limit_mb && $limit_mb =~ /^[0-9]+(?:\.[0-9]+)?$/) {
+      my $lim = int($limit_mb * 1048576);
+      $limit_bytes = $lim > 0 ? $lim : undef;
+      $unlimited = 1 unless $limit_bytes;
+    }
+    elsif (defined $limit_mb && lc($limit_mb) eq 'unlimited') {
+      $unlimited = 1;
+    }
+    $note = 'La cuota puede actualizarse con retraso. Un límite cero significa sin límite.';
   }
-  if (defined $limit_mb && $limit_mb =~ /^[0-9]+(?:\.[0-9]+)?$/) {
-    my $lim = int($limit_mb * 1048576);
-    $limit_bytes = $lim > 0 ? $lim : undef;
+  else {
+    # A nivel usuario user.conf/user.usage son 0600 de diradmin: usar la cuota del
+    # sistema de archivos (quota -u <usuario>), que cada usuario puede consultar de sí mismo.
+    my $fs = _fs_quota($account);
+    if ($fs) {
+      $source      = 'filesystem-quota';
+      $used_bytes  = $fs->{used_bytes};
+      $limit_bytes = $fs->{limit_bytes};
+      $unlimited   = $limit_bytes ? 0 : 1;
+      $note        = 'Cuota leída del sistema de archivos. Puede diferir levemente de la cifra de DirectAdmin (que incluye bases de datos).';
+    }
   }
+
   if (defined $used_bytes && defined $limit_bytes) {
     $free_bytes = $used_bytes > $limit_bytes ? 0 : ($limit_bytes - $used_bytes);
   }
 
-  if (!defined $used_bytes && !defined $limit_bytes) {
+  if (!defined $used_bytes && !defined $limit_bytes && !$unlimited) {
+    # Degradación elegante: sin error; la UI usa el desglose del disco.
     return {
       used_bytes  => undef,
       limit_bytes => undef,
       free_bytes  => undef,
-      error       => 'No se pudo leer la cuota de la cuenta.',
-      source      => 'user.conf+user.usage',
+      unavailable => JSON::PP::true(),
+      source      => 'unavailable',
       checked_at  => time(),
+      note        => 'La cuota no está disponible para esta cuenta; se muestra el uso medido en disco.',
     };
   }
 
@@ -47,9 +71,40 @@ sub get_quota {
     used_bytes  => $used_bytes,
     limit_bytes => $limit_bytes,
     free_bytes  => $free_bytes,
-    source      => 'user.conf+user.usage',
+    unlimited   => ($unlimited ? JSON::PP::true() : JSON::PP::false()),
+    source      => $source,
     checked_at  => time(),
-    note        => 'La cuota puede actualizarse con retraso. Un límite cero significa sin límite.',
+    note        => $note,
+  };
+}
+
+# Cuota del sistema de archivos del propio usuario (sin root). undef si no se puede leer.
+sub _fs_quota {
+  my ($account) = @_;
+  return undef unless -x '/usr/bin/quota';
+  my $user = $account->{username};
+  return undef unless defined $user && $user =~ /^[a-z][a-z0-9_-]{0,31}$/;
+  my ($in, $out, $err);
+  $err = gensym;
+  my $pid = do {
+    local $ENV{LC_ALL} = 'C';
+    local $ENV{LANG}   = 'C';
+    eval { open3($in, $out, $err, '/usr/bin/quota', '-w', '-v', '-u', $user) };
+  };
+  return undef unless $pid;
+  close $in;
+  local $/;
+  my $stdout = <$out> // '';
+  close $out;
+  close $err;
+  waitpid($pid, 0);
+  # Línea de datos: /dev/xxx  bloques[*]  cuota  límite  [gracia]  archivos ...
+  my ($blocks, $soft, $hard) = $stdout =~ m{^\s*/\S+\s+(\d+)\*?\s+(\d+)\s+(\d+)}m;
+  return undef unless defined $blocks;
+  my $limit = $hard > 0 ? $hard : $soft;
+  return {
+    used_bytes  => $blocks * 1024,
+    limit_bytes => $limit > 0 ? $limit * 1024 : undef,
   };
 }
 
@@ -96,9 +151,9 @@ sub _du_bytes {
 sub _mysql_bytes {
   my ($account) = @_;
   my $cnf = '/usr/local/directadmin/conf/my.cnf';
-  return 0 unless -r $cnf && -x '/usr/bin/mysql';
+  return undef unless -r $cnf && -x '/usr/bin/mysql';
   my $user = $account->{username};
-  return 0 unless $user =~ /^[a-z][a-z0-9_-]{0,31}$/;
+  return undef unless $user =~ /^[a-z][a-z0-9_-]{0,31}$/;
   # Prefijo allowlist; sin interpolación de shell (lista a open3).
   my $sql =
       "SELECT COALESCE(SUM(data_length+index_length),0) FROM information_schema.tables "
@@ -116,15 +171,25 @@ sub _mysql_bytes {
   my ($in, $out, $err);
   $err = gensym;
   my $pid = eval { open3($in, $out, $err, @cmd) };
-  return 0 unless $pid;
+  return undef unless $pid;
   close $in;
   local $/;
   my $stdout = <$out> // '';
   close $out;
   close $err;
   waitpid($pid, 0);
-  my ($bytes) = $stdout =~ /(\d+)/;
-  return defined $bytes ? int($bytes) : 0;
+  my ($bytes) = $stdout =~ /^\s*(\d+)\s*$/m;
+  return defined $bytes ? int($bytes) : undef;
+}
+
+# Como root (antes de bajar privilegios) lee el my.cnf de DirectAdmin y guarda el tamaño
+# de las bases de datos de la cuenta; a nivel usuario no hay forma de leerlo.
+my %DB_CACHE;
+sub preload_databases {
+  my ($account) = @_;
+  return unless $> == 0;
+  my $n = eval { _mysql_bytes($account) };
+  $DB_CACHE{ $account->{username} } = $n if defined $n;
 }
 
 sub get_storage {
@@ -149,9 +214,12 @@ sub get_storage {
       $measured = 1;
     }
   }
-  my $db = eval { _mysql_bytes($account) } // 0;
-  $counters{databases} = $db;
-  $measured = 1 if $db > 0;
+  my $db = exists $DB_CACHE{ $account->{username} } ? $DB_CACHE{ $account->{username} } : eval { _mysql_bytes($account) };
+  my $db_known = defined $db;
+  if ($db_known) {
+    $counters{databases} = $db;
+    $measured = 1 if $db > 0;
+  }
 
   unless ($measured) {
     return {
@@ -163,15 +231,18 @@ sub get_storage {
 
   my $total = 0;
   $total += $counters{$_} for qw(mail web databases backups logs other);
+  my $msg = 'Desglose estimado desde el disco. Las bases de datos se consultan vía mysql CLI.';
+  $msg = 'Desglose estimado desde el disco. El tamaño de las bases de datos no está disponible a nivel usuario; puede aparecer incluido en Otros.' unless $db_known;
   return {
     status      => 'ok',
     categories  => [ map { { key => $_, bytes => $counters{$_} + 0 } }
-        qw(mail web databases backups logs other) ],
+        grep { $_ ne 'databases' || $db_known } qw(mail web databases backups logs other) ],
+    databases_available => ($db_known ? JSON::PP::true() : JSON::PP::false()),
     total_bytes => $total,
     source      => 'filesystem/du+mysql',
     basis       => 'allocated_bytes',
     checked_at  => time(),
-    message     => 'Desglose estimado desde el disco. Las bases de datos se consultan vía mysql CLI.',
+    message     => $msg,
   };
 }
 
