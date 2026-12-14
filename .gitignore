@@ -1,0 +1,7 @@
+*.tmp
+*.swp
+*~
+.DS_Store
+/tmp/
+*.tar.gz
+artifacts/

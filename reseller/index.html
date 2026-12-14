@@ -1,0 +1,11 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use DCT::API;
+
+# El listado de cuentas del reseller no requiere root; el análisis/borrado
+# completo sobre homes ajenos sí (ver README). La UI permite revisar cuando
+# el proceso puede impersonar (p. ej. si se eleva en el futuro).
+DCT::API::handle_page(via => 'reseller', mode => 'admin');
