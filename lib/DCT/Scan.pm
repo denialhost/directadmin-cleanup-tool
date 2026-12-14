@@ -323,9 +323,9 @@ sub _walk {
     }
     next unless -f _;
     $self->{visited}++;
-    my $match = classify($child_rel, \@st, $self->{now});
-    next unless $match;
-    push @{ $self->{items} }, make_item($self->{account}, $child_rel, \@st, @$match);
+    my @match = classify($child_rel, \@st, $self->{now});
+    next unless @match;
+    push @{ $self->{items} }, make_item($self->{account}, $child_rel, \@st, @match);
   }
   for my $d (@dirs) {
     last if $self->limited;

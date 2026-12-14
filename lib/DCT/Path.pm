@@ -8,7 +8,7 @@ use Fcntl qw(O_RDONLY O_WRONLY O_RDWR O_CREAT O_APPEND O_NONBLOCK);
 use POSIX qw(S_ISDIR S_ISREG);
 
 # Constantes Linux x86_64 / i386.
-my $BITS64 = length(pack('P', 0)) == 8;
+my $BITS64; BEGIN { $BITS64 = length(pack("P", 0)) == 8 ? 1 : 0; }
 use constant {
   SYS_openat   => $BITS64 ? 257 : 295,
   SYS_unlinkat => $BITS64 ? 263 : 301,
