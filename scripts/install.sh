@@ -33,6 +33,7 @@ CONF="$PLUGIN_DIR/plugin.conf"
 tmp="$CONF.tmp.$$"
 sed 's/^installed=.*/installed=yes/; s/^active=.*/active=yes/' "$CONF" > "$tmp"
 mv "$tmp" "$CONF"
+chown diradmin:diradmin "$CONF" 2>/dev/null || true
 
 # Si no estamos ya bajo plugins/, el administrador suele copiar antes.
 if [ "$PLUGIN_DIR" != "$DA_PLUGINS/$NAME" ] && [ -d "$DA_PLUGINS" ]; then
