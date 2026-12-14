@@ -1,8 +1,9 @@
-#!/bin/sh
-# Actualiza DCT (reaplica permisos y marca installed/active).
-set -eu
+#!/bin/bash
+# Actualiza DCT reutilizando install.sh del árbol actual (copia local).
+# Para actualizar desde GitHub usa: bash install-dct.sh X.Y.Z
+set -euo pipefail
 PLUGIN_DIR="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
-echo "DCT: actualizando $PLUGIN_DIR"
-sh "$PLUGIN_DIR/scripts/install.sh"
-echo "DCT: actualización completada."
+echo "DCT: actualizando desde $PLUGIN_DIR"
+bash "$PLUGIN_DIR/scripts/install.sh"
+echo "DCT: actualización local completada."
 exit 0
