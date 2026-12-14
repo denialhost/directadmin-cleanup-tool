@@ -16,6 +16,18 @@ sub _read {
   local $/;
   my $data = <$fh>;
   close $fh;
+  $data //= '';
+  # Assets are UTF-8: decode to characters so print_html (:encoding(UTF-8)) encodes exactly once.
+  utf8::decode($data);
+  return $data;
+}
+
+sub _read_bytes {
+  my ($path) = @_;
+  open my $fh, '<:raw', $path or return '';
+  local $/;
+  my $data = <$fh>;
+  close $fh;
   return $data // '';
 }
 
@@ -34,7 +46,7 @@ sub _inline_js {
 }
 
 sub _icon_data_uri {
-  my $svg = _read(File::Spec->catfile(_root(), 'images', 'icon.svg'));
+  my $svg = _read_bytes(File::Spec->catfile(_root(), 'images', 'icon.svg'));
   $svg =~ s/\s+/ /g;
   require MIME::Base64;
   return 'data:image/svg+xml;base64,' . MIME::Base64::encode_base64($svg, '');
@@ -140,12 +152,15 @@ sub render_page {
   my $icon    = _icon_data_uri();
   my $js_user = _inline_js('app.bundle.js');
   my $js_admin = _inline_js('admin.bundle.js');
+  require DCT::HTTP;
+  my $cfg = '<script>window.DCT_CFG={api:' . JSON::PP->new->ascii->allow_nonref->encode(DCT::HTTP::api_url($via)) . ',csrf:' . JSON::PP->new->ascii->allow_nonref->encode(DCT::HTTP::csrf_token()) . '};</script>';
 
   if ($mode eq 'user') {
     my $body = _user_main_html(icon => $icon, chip => 'Usuario');
     my $dialogs = _dialogs();
     return <<"HTML";
 <div class="dct-root" id="dct-app">
+$cfg
 <style>
 $css
 </style>
@@ -176,6 +191,7 @@ HTML
   my $admin_js = $js_admin . "\n" . $js_user;
   return <<"HTML";
 <div class="dct-root" id="dct-app">
+$cfg
 <style>
 $css
 </style>

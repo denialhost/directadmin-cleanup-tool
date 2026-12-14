@@ -10,8 +10,11 @@ my $USER_RE  = qr/^[a-z][a-z0-9_-]{0,31}$/;
 my $DA_USERS = '/usr/local/directadmin/data/users';
 
 sub remote_user {
-  my $u = $ENV{REMOTE_USER} // $ENV{HTTP_REMOTE_USER} // '';
+  # DirectAdmin passes the authenticated account to plugin scripts in USERNAME
+  # (not REMOTE_USER). Identity must only come from DA-provided environment.
+  my $u = $ENV{USERNAME} // $ENV{REMOTE_USER} // '';
   $u =~ s/\0//g;
+  return '' unless $u =~ $USER_RE;
   return $u;
 }
 
@@ -77,6 +80,9 @@ sub resolve {
 sub drop_privileges {
   my ($self) = @_;
   return 0 unless $> == 0;
+  # user.conf/user.usage son 0600 diradmin: leerlos (y cachearlos) antes de bajar privilegios.
+  read_user_conf($self->{username});
+  read_user_usage($self->{username});
   # Vacía grupos suplementarios y baja a la cuenta objetivo.
   eval { $) = "$self->{gid} $self->{gid}"; 1 };
   $( = $self->{gid};
@@ -87,9 +93,11 @@ sub drop_privileges {
   return 1;
 }
 
+my (%CONF_CACHE, %USAGE_CACHE);
 sub read_user_conf {
   my ($username) = @_;
   return {} unless defined $username && $username =~ $USER_RE;
+  return $CONF_CACHE{$username} if $CONF_CACHE{$username};
   my $path = "$DA_USERS/$username/user.conf";
   open my $fh, '<', $path or return {};
   my %conf;
@@ -99,12 +107,14 @@ sub read_user_conf {
     $conf{$1} = $2;
   }
   close $fh;
+  $CONF_CACHE{$username} = \%conf;
   return \%conf;
 }
 
 sub read_user_usage {
   my ($username) = @_;
   return {} unless defined $username && $username =~ $USER_RE;
+  return $USAGE_CACHE{$username} if $USAGE_CACHE{$username};
   my $path = "$DA_USERS/$username/user.usage";
   open my $fh, '<', $path or return {};
   my %usage;
@@ -114,6 +124,7 @@ sub read_user_usage {
     $usage{$1} = $2;
   }
   close $fh;
+  $USAGE_CACHE{$username} = \%usage;
   return \%usage;
 }
 

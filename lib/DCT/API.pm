@@ -60,6 +60,11 @@ sub handle_api {
   my $action = $query->{action} // '';
 
   eval {
+    # Identidad: siempre desde el entorno de DirectAdmin (USERNAME), nunca desde la query.
+    my $remote = DCT::Account::remote_user();
+    DCT::Error->throw("Sesión no autenticada.") unless length $remote;
+    DCT::Error->throw("Solo admin puede usar este nivel.")
+      if $via eq 'admin' && !_is_admin_user($remote);
     if ($action eq 'accounts' && ($via eq 'admin' || $via eq 'reseller')
       && ($ENV{REQUEST_METHOD} // 'GET') eq 'GET')
     {
@@ -74,6 +79,8 @@ sub handle_api {
     my $account;
     if (($via eq 'admin' || $via eq 'reseller') && length $target) {
       $account = DCT::Account->resolve(via => $via, target => $target);
+      # Como root, leer antes de bajar privilegios lo que el usuario no puede leer (my.cnf de DA).
+      DCT::Quota::preload_databases($account) if $action eq 'storage' || $action eq 'refresh';
       $account->drop_privileges;
     }
     else {
@@ -127,7 +134,7 @@ sub handle_api {
     {
       DCT::HTTP::check_post();
       my $raw = DCT::HTTP::read_body();
-      DCT::Error->throw("El tamaño de la solicitud no es válido.")
+      DCT::Error->throw("La solicitud no llegó completa a DirectAdmin (vacía o demasiado grande). Vuelve a intentarlo con menos elementos.")
         unless length($raw) > 0 && length($raw) <= 1_048_576;
       my $payload = DCT::HTTP::decode_json_body($raw);
       my $actor =
