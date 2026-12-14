@@ -147,7 +147,7 @@ sub render_page {
   my (%opts) = @_;
   my $mode    = $opts{mode} // 'user';
   my $via     = $opts{via} // 'user';
-  my $version = $opts{version} // '0.1.0';
+  my $version = $opts{version} // '0.2.0';
   my $css     = _inline_css();
   my $icon    = _icon_data_uri();
   my $js_user = _inline_js('app.bundle.js');
@@ -200,6 +200,26 @@ $css
   <section id="list-view">
     <div class="page-heading"><div><div class="eyebrow">LIMPIEZA POR CUENTA</div><h1>Revisa el espacio de tus clientes</h1><p>Analiza y borra candidatos dentro del home de cada cuenta. No modifica rutas del sistema.</p></div><button id="reload-accounts" class="button secondary" type="button">Actualizar listado ↻</button></div>
     <div id="list-notice" class="notice" role="status" hidden></div>
+    <section id="updates-panel" class="updates-panel" aria-labelledby="updates-title">
+      <div class="updates-top">
+        <div>
+          <div class="eyebrow">MANTENIMIENTO</div>
+          <h2 id="updates-title">Actualizaciones</h2>
+          <p id="updates-status">Versión instalada: v$version. Comprueba si hay una release nueva en GitHub.</p>
+        </div>
+        <div class="updates-actions">
+          <button id="check-update" class="button secondary" type="button">Buscar actualización</button>
+          <button id="apply-update" class="button primary" type="button" hidden disabled>Actualizar ahora</button>
+        </div>
+      </div>
+      <div id="update-banner" class="update-banner" role="status" hidden>
+        <div>
+          <strong id="update-title">Nueva versión disponible</strong>
+          <p id="update-message"></p>
+          <p id="update-meta" class="mail-help"></p>
+        </div>
+      </div>
+    </section>
     <div class="toolbar"><label class="search"><span aria-hidden="true">⌕</span><input id="account-search" type="search" placeholder="Buscar usuario o dominio…" aria-label="Buscar cuenta"></label><label class="sort-label">Ordenar<select id="account-sort" aria-label="Ordenar cuentas"><option value="usage" selected>% de uso</option><option value="disk">Disco usado</option><option value="user">Cuenta</option><option value="domain">Dominio</option><option value="plan">Plan</option></select></label></div>
     <div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Dominio</th><th>Plan</th><th>Uso</th><th>Cuota</th><th></th></tr></thead><tbody id="account-list"></tbody></table></div>
     <p id="account-empty" class="empty" hidden>No hay cuentas para mostrar.</p>

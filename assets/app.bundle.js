@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const DCT_VERSION = "0.1.0";
+const DCT_VERSION = "0.2.0";
 // ---- model ----
 const categories = {all:'Todos',trash:'Papelera',logs:'Registros',backups:'Respaldos',spam:'Spam',mail_trash:'Papelera de correo'};
 const formatBytes = value => {
@@ -653,7 +653,7 @@ if ((document.body.dataset.mode || 'user') === 'user') {
   if (!foot) return;
   foot.replaceChildren();
   const left = document.createElement('span');
-  left.append('DCT v' + DCT_VERSION + ' - ');
+  left.append('DCT v' + DCT_VERSION + ' · ');
   const a = document.createElement('a');
   a.href = 'https://denialhost.com';
   a.target = '_blank';

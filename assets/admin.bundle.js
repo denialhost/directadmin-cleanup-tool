@@ -1,7 +1,7 @@
 
 (function(){
 "use strict";
-const DCT_VERSION = "0.1.0";
+const DCT_VERSION = "0.2.0";
 const $ = id => document.getElementById(id);
 function node(tag, cls, text){const el=document.createElement(tag); if(cls)el.className=cls; if(text!=null)el.textContent=text; return el;}
 
@@ -155,8 +155,120 @@ async function openAudit(){
   }
 }
 
+
+let updateState = null;
+let updateBusy = false;
+
+function renderUpdate(){
+  const banner = $('update-banner');
+  const apply = $('apply-update');
+  const status = $('updates-status');
+  if (!banner || !apply) return;
+  if (!updateState) {
+    banner.hidden = true;
+    apply.hidden = true;
+    apply.disabled = true;
+    return;
+  }
+  if (status) {
+    status.textContent = updateState.update_available
+      ? `Instalada v${updateState.installed}. Disponible v${updateState.latest}.`
+      : `Versión instalada: v${updateState.installed}. Estás al día (última publicada: v${updateState.latest}).`;
+  }
+  if (!updateState.update_available) {
+    banner.hidden = true;
+    apply.hidden = true;
+    apply.disabled = true;
+    return;
+  }
+  banner.hidden = false;
+  $('update-title').textContent = `DCT v${updateState.latest} disponible`;
+  $('update-message').textContent = `Tienes v${updateState.installed}. La actualización descarga el instalador verificado por SHA-256 desde GitHub.`;
+  const meta = $('update-meta');
+  if (meta) {
+    const when = updateState.published_at ? ` · publicada ${updateState.published_at}` : '';
+    meta.textContent = `${updateState.release_name || ''}${when}`;
+  }
+  apply.hidden = false;
+  apply.disabled = updateBusy;
+  apply.textContent = `Actualizar a v${updateState.latest}`;
+}
+
+async function checkUpdate(){
+  if (updateBusy) return;
+  const btn = $('check-update');
+  const notice = $('list-notice');
+  updateBusy = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Buscando…'; }
+  if (notice) notice.hidden = true;
+  try {
+    updateState = await request('update_check');
+    renderUpdate();
+    if (notice && !updateState.update_available) {
+      notice.classList.remove('error');
+      notice.textContent = `No hay actualizaciones. Última release: v${updateState.latest}.`;
+      notice.hidden = false;
+    }
+  } catch (e) {
+    updateState = null;
+    renderUpdate();
+    if (notice) {
+      notice.classList.add('error');
+      notice.textContent = e.message || 'No se pudo consultar GitHub.';
+      notice.hidden = false;
+    }
+  } finally {
+    updateBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Buscar actualización'; }
+    renderUpdate();
+  }
+}
+
+async function applyUpdate(){
+  if (!updateState?.update_available || updateBusy) return;
+  const latest = updateState.latest;
+  if (!window.confirm(`¿Actualizar DCT a v${latest} ahora? Puede tardar hasta un minuto.`)) return;
+  const btn = $('apply-update');
+  const check = $('check-update');
+  const banner = $('update-banner');
+  const notice = $('list-notice');
+  updateBusy = true;
+  if (banner) banner.classList.add('busy');
+  if (btn) { btn.disabled = true; btn.textContent = `Actualizando a v${latest}…`; }
+  if (check) check.disabled = true;
+  try {
+    const result = await request('update_apply', {version: latest, confirm: true}, null);
+    updateState = {update_available: false, installed: result.installed || latest, latest: result.installed || latest};
+    renderUpdate();
+    if (notice) {
+      notice.classList.remove('error');
+      notice.textContent = result.message || `DCT se actualizó a v${result.installed}. Recarga el panel.`;
+      notice.hidden = false;
+    }
+    const fv = $('footer-version');
+    if (fv) fv.textContent = 'DCT v' + (result.installed || latest);
+  } catch (e) {
+    if (notice) {
+      notice.classList.add('error');
+      notice.textContent = e.message || 'La actualización falló.';
+      notice.hidden = false;
+    }
+  } finally {
+    updateBusy = false;
+    if (banner) banner.classList.remove('busy');
+    if (check) check.disabled = false;
+    renderUpdate();
+  }
+}
+
+
 document.addEventListener('DOMContentLoaded', ()=>{
   $('reload-accounts')?.addEventListener('click', loadAccounts);
+  $('check-update')?.addEventListener('click', checkUpdate);
+  $('apply-update')?.addEventListener('click', applyUpdate);
+  if ((document.body.dataset.via || document.querySelector('.dct-shell')?.dataset.via) === 'admin') {
+    // Comprobación inicial no bloqueante; errores solo al pulsar Buscar.
+  }
   $('account-search')?.addEventListener('input', renderAccounts);
   $('account-sort')?.addEventListener('change', renderAccounts);
   $('back-list')?.addEventListener('click', showList);
@@ -165,10 +277,14 @@ document.addEventListener('DOMContentLoaded', ()=>{
   if (foot){
     foot.replaceChildren();
     const s=document.createElement('span');
-    s.append('DCT v'+DCT_VERSION+' - ');
+    s.append('DCT v'+DCT_VERSION+' · ');
     const a=document.createElement('a'); a.href='https://denialhost.com'; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='DenialHost';
     s.append(a); foot.append(s);
   }
   loadAccounts();
+  const via = document.body.dataset.via || document.querySelector('.dct-shell')?.dataset.via;
+  if (via === 'admin') {
+    checkUpdate().catch(()=>{});
+  }
 });
 })();

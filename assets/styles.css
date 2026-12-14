@@ -81,7 +81,21 @@ body.theme-dark .dct-root,
 @media (prefers-color-scheme: dark){
   .whm-banner,.admin-banner{background:#1f2e28;border-color:#2f4a40}
 }
-.update-banner{display:none!important}
+.updates-panel{background:var(--dct-surface,#fff);border:1px solid var(--dct-border,#e3e7df);border-radius:10px;padding:20px 22px;margin:0 0 18px}
+.updates-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.updates-top h2{margin:8px 0 6px;font-size:1.125rem;font-weight:550}
+.updates-top p{margin:0;color:var(--dct-muted,#748078);font-size:.875rem;line-height:1.6;max-width:640px}
+.updates-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.update-banner{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-top:16px;padding:14px 16px;border-radius:8px;background:#eaf3e8;border:1px solid #d1e3cf}
+.update-banner.busy{opacity:.75}
+.update-banner strong{display:block;margin-bottom:6px}
+.update-banner p{margin:0;font-size:.875rem;color:#40594c;line-height:1.6}
+@media (prefers-color-scheme: dark){
+  .updates-panel{background:var(--dct-surface);border-color:var(--dct-border)}
+  .update-banner{background:#1f2e28;border-color:#2f4a40}
+  .update-banner p{color:var(--dct-text)}
+}
+.dct-shell[data-via=reseller] #updates-panel{display:none!important}
 
 /* v0.1.0-da2: consistent dark theme, row hover, full-height background, single header */
 html,body{background:#151916;margin:0;min-height:100%}

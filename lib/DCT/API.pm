@@ -13,6 +13,7 @@ use DCT::Mail;
 use DCT::Quota;
 use DCT::Scan;
 use DCT::UI;
+use DCT::Update;
 
 sub handle_page {
   my (%opts) = @_;
@@ -65,6 +66,24 @@ sub handle_api {
     DCT::Error->throw("Sesión no autenticada.") unless length $remote;
     DCT::Error->throw("Solo admin puede usar este nivel.")
       if $via eq 'admin' && !_is_admin_user($remote);
+
+    # Actualizaciones: solo admin/root, sin impersonar otra cuenta.
+    if ($via eq 'admin' && $action eq 'update_check' && ($ENV{REQUEST_METHOD} // 'GET') eq 'GET') {
+      DCT::Error->throw("Solo admin root puede comprobar actualizaciones.") unless $> == 0;
+      return DCT::HTTP::print_raw(body => DCT::Update::check_for_update());
+    }
+    if ($via eq 'admin' && $action eq 'update_apply') {
+      DCT::Error->throw("Solo admin root puede actualizar DCT.") unless $> == 0;
+      DCT::HTTP::check_post();
+      my $raw = DCT::HTTP::read_body();
+      DCT::Error->throw("El tamaño de la solicitud no es válido.")
+        unless length($raw) > 0 && length($raw) <= 1_048_576;
+      my $payload = DCT::HTTP::decode_json_body($raw);
+      DCT::Error->throw("Confirma la actualización para continuar.")
+        unless $payload->{confirm};
+      return DCT::HTTP::print_raw(body => DCT::Update::apply_update($payload->{version}));
+    }
+
     if ($action eq 'accounts' && ($via eq 'admin' || $via eq 'reseller')
       && ($ENV{REQUEST_METHOD} // 'GET') eq 'GET')
     {
