@@ -41,6 +41,24 @@ function formatBytes(value){
   const n = Math.min(4, Math.max(0, Math.floor(Math.log(Math.abs(value))/Math.log(1024))));
   return `${(value/1024**n).toFixed(n?2:0)} ${['B','KiB','MiB','GiB','TiB'][n]}`;
 }
+/** DirectAdmin guarda cuota/uso en MB (user.conf / user.usage). */
+function formatDiskMb(value, { asLimit = false } = {}){
+  if (value == null || value === '') return '—';
+  const raw = String(value).trim();
+  if (!raw) return '—';
+  if (/^(unlimited|inf|∞)$/i.test(raw)) return 'Ilimitado';
+  const n = parseFloat(raw.replace(/,/g, '.').replace(/[^\d.]/g, ''));
+  if (!Number.isFinite(n)) return raw;
+  // quota/límite 0 en DA suele significar ilimitado; uso 0 es vacío
+  if (n === 0) return asLimit ? 'Ilimitado' : '0 MB';
+  if (Math.abs(n) >= 1024) {
+    const gb = n / 1024;
+    const text = Math.abs(gb - Math.round(gb)) < 0.05 ? String(Math.round(gb)) : gb.toFixed(1).replace(/\.0$/, '');
+    return `${text} GB`;
+  }
+  const text = Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, '');
+  return `${text} MB`;
+}
 let accounts = [];
 let currentUser = '';
 
@@ -83,7 +101,7 @@ function renderAccounts(){
   $('account-empty').hidden = rows.length > 0;
   for (const a of rows){
     const tr = document.createElement('tr');
-    const cells = [a.user, a.domain||'—', a.plan||'—', a.diskused||'—', a.disklimit||'—'];
+    const cells = [a.user, a.domain||'—', a.plan||'—', formatDiskMb(a.diskused), formatDiskMb(a.disklimit, {asLimit:true})];
     for (const c of cells){ const td=document.createElement('td'); td.textContent=c; tr.append(td); }
     const td = document.createElement('td');
     const btn = node('button','button secondary','Revisar');

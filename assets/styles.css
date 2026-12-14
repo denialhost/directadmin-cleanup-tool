@@ -111,4 +111,52 @@ html,body{background:#151916;margin:0;min-height:100%}
 .dct-root .whm-banner,.dct-root .admin-banner{background:#1f2e28;border-color:#2f4a40;color:var(--dct-text)}
 .dct-root tr:hover,.dct-root tbody tr:hover{background:transparent}
 .dct-root tbody tr:hover>td{background:rgba(255,255,255,.06);color:var(--dct-text)}
+/* Filas y superficies claras del CSS base: forzar contraste en tema oscuro */
+.dct-root tr.is-selected,.dct-root tr.is-selected>td,.dct-root .is-selected{
+  background:#243f34!important;color:#f3faf5
+}
+.dct-root tr.is-protected,.dct-root tr.is-protected>td,.dct-root .is-protected{
+  background:#1c221f!important;color:#c5cec6
+}
+.dct-root tbody tr:not(.is-selected):not(.is-protected)>td{background:transparent;color:var(--dct-text)}
+.dct-root .file-info,.dct-root .file-name{color:var(--dct-text)}
+.dct-root .file-info strong,.dct-root .file-name strong{color:#f0f5ef!important}
+.dct-root .file-info code{color:#b0bfab!important}
+.dct-root .group-count{color:#6fd4b0!important}
+.dct-root .size-value,.dct-root .modified{color:#d7e2d3!important}
+.dct-root tr.is-selected .file-info,
+.dct-root tr.is-selected .file-name,
+.dct-root tr.is-selected td{color:#f3faf5}
+.dct-root tr.is-selected .file-info strong,
+.dct-root tr.is-selected .file-name strong,
+.dct-root tr.is-selected .size-value,
+.dct-root tr.is-selected .modified{color:#f7fcf8!important}
+.dct-root tr.is-selected .group-count{color:#8eecc8!important}
+.dct-root tr.is-selected .file-info code{color:#c5d9c7!important}
+.dct-root tr.is-protected .file-info strong,
+.dct-root tr.is-protected .file-name strong,
+.dct-root tr.is-protected .size-value,
+.dct-root tr.is-protected .modified{color:#d0d8d1!important}
+.dct-root tr.is-protected .file-info code{color:#a3aea5!important}
+.dct-root tr.is-protected .group-count{color:#8fbfab!important}
+.dct-root .file-symbol{background:#2a332e;border-color:#3d4a42;color:#a8b5a0}
+.dct-root .file-symbol.backups{background:#2e2a1f;border-color:#4a4330;color:#d2b56a}
+.dct-root .file-symbol.spam,.dct-root .file-symbol.mail_trash{background:#2a2835;border-color:#3f3c52;color:#b0adc8}
+.dct-root .badge{background:#24352c;color:#9dcea8}
+.dct-root .badge.review{background:#322b1c;color:#d2b56a}
+.dct-root .badge.protected{background:#262b27;color:#9aa69c}
+.dct-root .category-tab span{background:#2a312d;color:var(--dct-muted)}
+.dct-root .category-tab[aria-pressed=true] span{background:#1e3329;color:var(--dct-green)}
+.dct-root .chip-label{background:#2a312d;color:var(--dct-muted)}
+.dct-root .explorer-note,.dct-root .notice{background:#1f2a24;border-color:#2f3d35;color:var(--dct-muted)}
+.dct-root .warnings,.dct-root .cache-notice{background:#2e2a1f;border-color:#4a4330;color:#d2b56a}
+.dct-root .updates-panel{background:var(--dct-surface);border-color:var(--dct-border);color:var(--dct-text)}
+.dct-root .update-banner{background:#1f2e28!important;border-color:#2f4a40!important;color:var(--dct-text)}
+.dct-root .update-banner strong{color:#e8f3ea}
+.dct-root .update-banner p,.dct-root .update-banner .mail-help{color:#c5d4c0}
+.dct-root .mail-cleanup,.dct-root .mail-metrics>div,.dct-root .mail-folder-list,
+.dct-root .mail-warning,.dct-root .mail-permanent-tag,.dct-root .mail-preview-empty>span,
+.dct-root .mail-step>span,.dct-root .dialog-icon{background:#1f2a24;border-color:#2f3d35;color:var(--dct-text)}
+.dct-root .mail-date-controls input:disabled{background:#1c221f;color:var(--dct-muted)}
+.dct-root .delete-warning{background:#2e241f;border-color:#4a3530;color:#e0b0a0}
 #account-view .topbar{display:none}
