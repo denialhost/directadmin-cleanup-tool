@@ -82,3 +82,19 @@ body.theme-dark .dct-root,
   .whm-banner,.admin-banner{background:#1f2e28;border-color:#2f4a40}
 }
 .update-banner{display:none!important}
+
+/* v0.1.0-da2: consistent dark theme, row hover, full-height background, single header */
+html,body{background:#151916;margin:0;min-height:100%}
+.dct-root{--dct-bg:#1b1f1d;--dct-surface:#242a27;--dct-text:#e6ece7;--dct-muted:#9aa69c;--dct-border:#343c37;--dct-green:#3cb89a;--dct-danger:#d4725f;min-height:100vh;color:var(--dct-text)}
+.dct-root .topbar,.dct-root .stat,.dct-root .usage-panel,.dct-root .explorer,.dct-root .mail-cleanup,.dct-root dialog{background:var(--dct-surface);color:var(--dct-text);border-color:var(--dct-border)}
+.dct-root .plan{background:#1f2a24;border-color:#2f3d35}
+.dct-root .button.secondary{background:#2a312d;border-color:#3a4540;color:var(--dct-text)}
+.dct-root thead{background:#1c221f;color:var(--dct-muted)}
+.dct-root td{border-bottom-color:#2e3632}
+.dct-root .search,.dct-root select,.dct-root .confirm-word,.dct-root input[type=search],.dct-root input[type=text],.dct-root input[type=date]{background:#1c221f;border-color:#3a4540;color:var(--dct-text)}
+.dct-root .footer,.dct-root .site-footer{color:var(--dct-muted)}
+.dct-root .stat.recoverable{background:#1f2e28;border-color:#2f4a40}
+.dct-root .whm-banner,.dct-root .admin-banner{background:#1f2e28;border-color:#2f4a40;color:var(--dct-text)}
+.dct-root tr:hover,.dct-root tbody tr:hover{background:transparent}
+.dct-root tbody tr:hover>td{background:rgba(255,255,255,.06);color:var(--dct-text)}
+#account-view .topbar{display:none}

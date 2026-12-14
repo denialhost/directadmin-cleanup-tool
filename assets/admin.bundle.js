@@ -4,7 +4,16 @@
 const DCT_VERSION = "0.1.0";
 const $ = id => document.getElementById(id);
 function node(tag, cls, text){const el=document.createElement(tag); if(cls)el.className=cls; if(text!=null)el.textContent=text; return el;}
+
+function dctFetch(url, opts, ms){
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(()=>ctl.abort(), ms || 90000) : null;
+  if (ctl) opts.signal = ctl.signal;
+  return fetch(url, opts).then(r=>{ if(timer) clearTimeout(timer); return r; }, e=>{ if(timer) clearTimeout(timer); throw (e && e.name==='AbortError') ? new Error('La solicitud a DirectAdmin tardó demasiado y se canceló. Vuelve a intentarlo.') : new Error('No se pudo contactar con DirectAdmin: ' + (e && e.message || e)); });
+}
+function dctForm(body){ return 'payload=' + encodeURIComponent(JSON.stringify(body)); }
 function apiBase(){
+  if (window.DCT_CFG && window.DCT_CFG.api) return window.DCT_CFG.api;
   const path = location.pathname.replace(/\/+$/,'');
   if (/\/api\.raw$/i.test(path)) return path;
   return path.replace(/\/[^/]*$/,'') + '/api.raw';
@@ -12,14 +21,15 @@ function apiBase(){
 async function request(action, body, user){
   const url = new URL(apiBase(), location.href);
   url.searchParams.set('action', action);
+  if (body && window.DCT_CFG && window.DCT_CFG.csrf) url.searchParams.set('csrf', window.DCT_CFG.csrf);
   if (user) url.searchParams.set('user', user);
-  const response = await fetch(url.toString(), {
+  const response = await dctFetch(url.toString(), {
     method: body ? 'POST' : 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: body ? {'Content-Type':'application/json','X-DCT-Request':'1'} : {},
-    body: body ? JSON.stringify(body) : undefined
-  });
+    headers: body ? {'Content-Type':'application/x-www-form-urlencoded'} : {},
+    body: body ? dctForm(body) : undefined
+  }, 90000);
   let data; try { data = await response.json(); } catch { throw new Error('Sesión expirada o respuesta inválida.'); }
   if (!response.ok || data.error) throw new Error(data.error || 'Error');
   return data;
@@ -47,9 +57,10 @@ function showAccount(user){
   $('account-view').hidden = false;
   $('current-user').textContent = user;
   $('banner-user').textContent = user;
-  $('account-title').textContent = user;
+  const at = $('account-title'); if (at) at.textContent = user;
   // Soft-navigate: load account view script region by triggering scan UI boot
-  if (window.DCT_bootAccount) window.DCT_bootAccount(user);
+  try { if (window.DCT_bootAccount) window.DCT_bootAccount(user); else throw new Error('La vista de cuenta no se inicializó.'); }
+  catch (e) { const n = $('notice'); if (n) { n.textContent = 'No se pudo abrir la cuenta: ' + (e && e.message || e); n.classList.add('error'); n.hidden = false; } }
 }
 
 function renderAccounts(){
@@ -120,7 +131,7 @@ async function openAudit(){
       url.searchParams.set('action','audit_read');
       url.searchParams.set('user', currentUser);
       if (sel.value) url.searchParams.set('month', sel.value);
-      const res = await fetch(url, {credentials:'same-origin', cache:'no-store'});
+      const res = await dctFetch(url, {credentials:'same-origin', cache:'no-store'}, 60000);
       const data = await res.json();
       const box = $('audit-list');
       box.replaceChildren();
