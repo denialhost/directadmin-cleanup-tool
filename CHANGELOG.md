@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.2 — 2026-12-15
+
+### Fixed
+- Second-pass i18n: remaining hard-coded Spanish in `assets/app.bundle.js` (report download, usage legend, pagination, progress counts, demo delete title, default request error, filesystem storage note) and language-aware report filename (`dct-results.txt` / `dct-resultados.txt`).
+- Perl API/scan/quota/batch/mail/path/account/audit/update user-facing errors, reasons, and notes now go through `DCT::I18N`.
+
+### Added
+- CI check `tools/check_i18n.py`: EN/ES key-set parity and no Spanish-only hard-coded UI in shipped JS/HTML.
+
+### Changed
+- Plugin version 0.3.2; footer `DCT v0.3.2 · DenialHost`.
+
 ## 0.3.1 — 2026-12-15
 
 ### Fixed

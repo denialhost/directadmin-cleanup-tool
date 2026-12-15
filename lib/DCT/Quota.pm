@@ -5,6 +5,7 @@ use warnings;
 use DCT;
 use DCT::Account;
 use DCT::Error;
+use DCT::I18N qw(t);
 use DCT::Path;
 use IPC::Open3;
 use JSON::PP ();
@@ -35,7 +36,7 @@ sub get_quota {
     elsif (defined $limit_mb && lc($limit_mb) eq 'unlimited') {
       $unlimited = 1;
     }
-    $note = 'La cuota puede actualizarse con retraso. Un límite cero significa sin límite.';
+    $note = t('quota_note_lag');
   }
   else {
     # A nivel usuario user.conf/user.usage son 0600 de diradmin: usar la cuota del
@@ -46,7 +47,7 @@ sub get_quota {
       $used_bytes  = $fs->{used_bytes};
       $limit_bytes = $fs->{limit_bytes};
       $unlimited   = $limit_bytes ? 0 : 1;
-      $note        = 'Cuota leída del sistema de archivos. Puede diferir levemente de la cifra de DirectAdmin (que incluye bases de datos).';
+      $note        = t('quota_note_fs_detail');
     }
   }
 
@@ -63,7 +64,7 @@ sub get_quota {
       unavailable => JSON::PP::true(),
       source      => 'unavailable',
       checked_at  => time(),
-      note        => 'La cuota no está disponible para esta cuenta; se muestra el uso medido en disco.',
+      note        => t('quota_unavailable_disk'),
     };
   }
 
@@ -225,14 +226,14 @@ sub get_storage {
     return {
       status     => 'unavailable',
       categories => [],
-      message    => 'El desglose no está disponible por ahora. Puedes seguir revisando y limpiando tu cuenta.',
+      message    => t('storage_breakdown_unavailable'),
     };
   }
 
   my $total = 0;
   $total += $counters{$_} for qw(mail web databases backups logs other);
-  my $msg = 'Desglose estimado desde el disco. Las bases de datos se consultan vía mysql CLI.';
-  $msg = 'Desglose estimado desde el disco. El tamaño de las bases de datos no está disponible a nivel usuario; puede aparecer incluido en Otros.' unless $db_known;
+  my $msg = t('storage_note_fs_mysql');
+  $msg = t('storage_note_fs_du_user') unless $db_known;
   return {
     status      => 'ok',
     categories  => [ map { { key => $_, bytes => $counters{$_} + 0 } }
@@ -249,7 +250,7 @@ sub get_storage {
 sub refresh_disk_usage {
   return {
     status              => 'built',
-    message             => 'Se volvió a leer la cuota y el desglose desde DirectAdmin. Los totales del sistema pueden tardar en actualizarse.',
+    message             => t('cache_refresh_built'),
     retry_after_seconds => 0,
     retry_is_guaranteed => JSON::PP::false(),
     source              => 'user.usage',

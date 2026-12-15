@@ -69,7 +69,7 @@ sub _http_get {
     close $err;
     waitpid($pid, 0);
     my $rc = $? >> 8;
-    DCT::Error->throw("GitHub respondió con error ($rc).") if $rc != 0;
+    DCT::Error->throw(t('err_github_rc', rc => $rc)) if $rc != 0;
     return $body;
   }
   require HTTP::Tiny;
@@ -79,7 +79,7 @@ sub _http_get {
     verify_SSL => 1,
   );
   my $res = $http->get($url, { headers => { Accept => $accept } });
-  DCT::Error->throw("GitHub respondió HTTP $res->{status}.") unless $res->{success};
+  DCT::Error->throw(t('err_github_http', status => $res->{status})) unless $res->{success};
   return $res->{content} // '';
 }
 
@@ -112,7 +112,7 @@ sub _release_from_payload {
 sub fetch_latest_release {
   my $raw = _http_get($GITHUB_API, 'application/vnd.github+json');
   my $payload = eval { decode_json($raw) };
-  DCT::Error->throw('Respuesta de GitHub inválida.') unless ref $payload eq 'ARRAY';
+  DCT::Error->throw(t('err_github_payload')) unless ref $payload eq 'ARRAY';
   my $chosen;
   for my $item (@$payload) {
     my $release = _release_from_payload($item);
@@ -160,7 +160,7 @@ sub check_for_update {
 
 sub _sha256_file {
   my ($path) = @_;
-  open my $fh, '<:raw', $path or DCT::Error->throw('No se pudo leer el archivo descargado.');
+  open my $fh, '<:raw', $path or DCT::Error->throw(t('err_update_read_download'));
   my $sha = Digest::SHA->new(256);
   my $buf;
   while (read($fh, $buf, 1024 * 1024)) {
@@ -180,13 +180,13 @@ sub _checksum_for {
     $name =~ s/^\*//;
     push @matches, $digest if $name eq $filename && $digest =~ /^[0-9a-f]{64}$/;
   }
-  DCT::Error->throw("No hay una suma SHA-256 válida para $filename.") unless @matches == 1;
+  DCT::Error->throw(t('err_sha_missing', filename => $filename)) unless @matches == 1;
   return $matches[0];
 }
 
 sub _acquire_lock {
   my $dir = '/usr/local/directadmin/plugins/dct';
-  DCT::Error->throw('DCT no está instalado en este servidor.') unless -d $dir;
+  DCT::Error->throw(t('err_dct_not_installed')) unless -d $dir;
   if (-e $LOCK_PATH) {
     my @st = stat($LOCK_PATH);
     my $age = time() - ($st[9] // 0);
@@ -228,16 +228,16 @@ sub apply_update {
     my $installer = "$work/install-dct.sh";
     my $checksums = "$work/SHA256SUMS";
     {
-      open my $fh, '>:raw', $installer or DCT::Error->throw('No se pudo guardar el instalador.');
+      open my $fh, '>:raw', $installer or DCT::Error->throw(t('err_update_save_installer'));
       print {$fh} _http_get("$base/install-dct.sh", '*/*');
       close $fh;
     }
     {
-      open my $fh, '>:raw', $checksums or DCT::Error->throw('No se pudo guardar SHA256SUMS.');
+      open my $fh, '>:raw', $checksums or DCT::Error->throw(t('err_update_save_checksums'));
       print {$fh} _http_get("$base/SHA256SUMS", '*/*');
       close $fh;
     }
-    open my $sf, '<', $checksums or DCT::Error->throw('No se pudo leer SHA256SUMS.');
+    open my $sf, '<', $checksums or DCT::Error->throw(t('err_update_read_checksums'));
     local $/;
     my $sums = <$sf> // '';
     close $sf;
@@ -265,12 +265,12 @@ sub apply_update {
     my $rc = $? >> 8;
     $output =~ s/\s+$//;
     if ($rc == 124) {
-      DCT::Error->throw('La actualización superó el tiempo máximo.');
+      DCT::Error->throw(t('err_update_timeout'));
     }
     if ($rc != 0) {
       my $detail = length($output) > 800 ? substr($output, -800) : $output;
-      $detail = 'sin detalle' unless length $detail;
-      DCT::Error->throw("La actualización falló: $detail");
+      $detail = t('err_update_no_detail') unless length $detail;
+      DCT::Error->throw(t('err_update_failed_detail', detail => $detail));
     }
     open my $vf, '<', '/usr/local/directadmin/plugins/dct/VERSION'
       or DCT::Error->throw(t('upd_msg_version'));

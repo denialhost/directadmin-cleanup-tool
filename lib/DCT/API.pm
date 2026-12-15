@@ -89,7 +89,7 @@ sub handle_api {
       && ($ENV{REQUEST_METHOD} // 'GET') eq 'GET')
     {
       if ($via eq 'admin') {
-        DCT::Error->throw("Solo admin root puede listar todas las cuentas.") unless $> == 0;
+        DCT::Error->throw(t('err_admin_list_accounts')) unless $> == 0;
       }
       my $accounts = DCT::Account->list_accounts_for(via => $via);
       return DCT::HTTP::print_raw(body => { accounts => $accounts, version => DCT::VERSION });
@@ -107,7 +107,7 @@ sub handle_api {
       # Nivel usuario: proceso debe ser el propio usuario.
       if ($via eq 'admin' || $via eq 'reseller') {
         # Acciones de listado ya manejadas; el resto requiere ?user=
-        DCT::Error->throw("Indica una cuenta de DirectAdmin válida.")
+        DCT::Error->throw(t('err_account_da_required'))
           unless $action eq '';
       }
       $account = DCT::Account->resolve(via => 'user');
@@ -154,7 +154,7 @@ sub handle_api {
     {
       DCT::HTTP::check_post();
       my $raw = DCT::HTTP::read_body();
-      DCT::Error->throw("La solicitud no llegó completa a DirectAdmin (vacía o demasiado grande). Vuelve a intentarlo con menos elementos.")
+      DCT::Error->throw(t('err_body_truncated'))
         unless length($raw) > 0 && length($raw) <= 1_048_576;
       my $payload = DCT::HTTP::decode_json_body($raw);
       my $actor =
@@ -221,7 +221,7 @@ sub handle_api {
       }
     }
 
-    return DCT::HTTP::print_raw(status => '404 Not Found', body => { error => 'Operación no disponible.' });
+    return DCT::HTTP::print_raw(status => '404 Not Found', body => { error => t('err_op_unavailable') });
   } or do {
     my $err = $@;
     if (ref $err && $err->isa('DCT::Error') || (ref $err eq 'DCT::Error')) {
@@ -232,12 +232,13 @@ sub handle_api {
     }
     my $msg = "$err";
     $msg =~ s/\s+$//;
-    if ($msg =~ /CleanupError|DCT::Error|Selecciona|Confirma|Escribe|inválid|no válido|no coincide|no pertenece|no está|No se pudo|Solo |Sesión|Indica|Cuenta|Ruta|Análisis|Mes |Actor |Origen |Límite |El /i) {
+    # Client errors are thrown as DCT::Error; also match common EN/ES validation phrasing.
+    if ($msg =~ /CleanupError|DCT::Error|Selecciona|Confirma|Escribe|inválid|no válido|no coincide|no pertenece|no está|No se pudo|Solo |Sesión|Indica|Cuenta|Ruta|Análisis|Mes |Actor |Origen |Límite |El |Select |Confirm |Type |Invalid |Could not |Only |Session |Provide |Account |Path |Scan |Month |Actor |Origin |Limit |The /i) {
       return DCT::HTTP::json_error('400 Bad Request', $msg);
     }
     return DCT::HTTP::json_error(
       '500 Internal Server Error',
-      'No se pudo completar la operación. Vuelve a analizar o contacta al administrador.'
+      t('err_op_failed_rescan')
     );
   };
 }

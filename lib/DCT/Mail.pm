@@ -21,16 +21,16 @@ my %SCOPES = map { $_ => 1 } qw(spam_trash all);
 
 sub normalize_cutoff {
   my ($value) = @_;
-  DCT::Error->throw("Selecciona una fecha límite.") unless ref $value eq 'HASH';
+  DCT::Error->throw(t('err_mail_cutoff_required')) unless ref $value eq 'HASH';
   my $text   = $value->{date};
   my $offset = $value->{utc_offset_minutes};
   my $hour   = $value->{start_hour} // 0;
   my $minute = $value->{start_minute} // 0;
-  DCT::Error->throw("La fecha debe tener el formato AAAA-MM-DD.")
+  DCT::Error->throw(t('err_mail_date_format'))
     unless defined $text && $text =~ /^\d{4}-\d{2}-\d{2}$/;
-  DCT::Error->throw("La zona horaria de la fecha no es válida.")
+  DCT::Error->throw(t('err_mail_tz_invalid'))
     unless defined $offset && $offset =~ /^-?\d+$/ && $offset >= -840 && $offset <= 840;
-  DCT::Error->throw("El inicio del día no es válido.")
+  DCT::Error->throw(t('err_mail_day_start'))
     unless $hour =~ /^\d+$/ && $minute =~ /^\d+$/ && $hour <= 23 && $minute <= 59;
   my ($y, $m, $d) = map { int($_) } split /-/, $text;
   my $epoch;
@@ -39,8 +39,8 @@ sub normalize_cutoff {
     my $utc = timegm_nocheck(0, $minute, $hour, $d, $m - 1, $y - 1900);
     $epoch = $utc - (int($offset) * 60);
     1;
-  } or DCT::Error->throw("La fecha límite no es válida.");
-  DCT::Error->throw("La fecha límite debe estar en el pasado o ser el día de hoy.")
+  } or DCT::Error->throw(t('err_mail_cutoff_invalid'));
+  DCT::Error->throw(t('err_mail_cutoff_future'))
     unless defined $epoch && $epoch >= 0 && $epoch <= time();
   return {
     date                => $text,
@@ -53,18 +53,18 @@ sub normalize_cutoff {
 
 sub checked_accounts {
   my ($account, $addresses) = @_;
-  DCT::Error->throw("Selecciona entre 1 y 100 cuentas de correo distintas.")
+  DCT::Error->throw(t('err_mail_accounts_range'))
     unless ref $addresses eq 'ARRAY'
     && @$addresses >= 1
     && @$addresses <= 100;
   my %seen;
   for my $a (@$addresses) {
-    DCT::Error->throw("Selecciona entre 1 y 100 cuentas de correo distintas.")
+    DCT::Error->throw(t('err_mail_accounts_range'))
       unless defined $a && !ref $a && !$seen{$a}++;
   }
   my $allowed = { map { $_->{address} => 1 } @{ DCT::Scan::list_mail_accounts($account) } };
   for my $a (@$addresses) {
-    DCT::Error->throw("Una cuenta seleccionada no pertenece a tu usuario.")
+    DCT::Error->throw(t('err_mail_account_foreign'))
       unless $allowed->{$a};
   }
   return $addresses;
@@ -72,7 +72,7 @@ sub checked_accounts {
 
 sub checked_scope {
   my ($scope) = @_;
-  DCT::Error->throw("Selecciona spam y papelera o todas las carpetas.")
+  DCT::Error->throw(t('err_mail_scope'))
     unless defined $scope && $SCOPES{$scope};
   return $scope;
 }
@@ -108,8 +108,7 @@ sub preview_mail_by_date {
     };
   }
   if ($result->{partial}) {
-    push @{ $result->{warnings} },
-      'Vista previa parcial: solo se eliminarán los mensajes identificados aquí. Vuelve a analizar después para continuar.';
+    push @{ $result->{warnings} }, t('warn_mail_preview_partial');
   }
   return {
     items           => \@items,
@@ -143,12 +142,12 @@ sub delete_mail_by_date {
   $cutoff = normalize_cutoff($cutoff);
   $scope  = checked_scope($scope);
   if ($scope eq 'all' && !$all_folders_ack) {
-    DCT::Error->throw("Confirma que el alcance incluye recibidos, enviados, borradores y otras carpetas.");
+    DCT::Error->throw(t('err_mail_all_folders_ack'));
   }
-  DCT::Error->throw("La selección de mensajes no es válida (máximo 250 por lote).")
+  DCT::Error->throw(t('err_mail_selection_invalid'))
     unless ref $requested eq 'ARRAY' && @$requested >= 1 && @$requested <= 250;
   for my $i (@$requested) {
-    DCT::Error->throw("La selección de mensajes no es válida (máximo 250 por lote).")
+    DCT::Error->throw(t('err_mail_selection_invalid'))
       unless ref $i eq 'HASH' && defined $i->{account};
   }
   my %addrs = map { $_->{account} => 1 } @$requested;

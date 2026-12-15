@@ -3,6 +3,7 @@ use utf8;
 use strict;
 use warnings;
 use DCT::Error;
+use DCT::I18N qw(t);
 use DCT::Path;
 use Fcntl qw(O_WRONLY O_CREAT O_APPEND O_NONBLOCK O_RDONLY);
 use JSON::PP qw(encode_json decode_json);
@@ -24,7 +25,7 @@ sub _month_name {
 sub audit_path {
   my ($month) = @_;
   $month = _month_name() unless defined $month;
-  DCT::Error->throw("Mes de auditoría inválido.") unless $month =~ $MONTH_RE;
+  DCT::Error->throw(t('err_audit_month')) unless $month =~ $MONTH_RE;
   return "$AUDIT_ROOT/$month.log";
 }
 
@@ -33,7 +34,7 @@ sub _ensure_dir {
   my @parts = split m{/}, $relative_dir;
   my $flags = O_RDONLY | $O_DIRECTORY | $O_NOFOLLOW | $O_CLOEXEC;
   my $fd = DCT::Path::openat(DCT::Path::AT_FDCWD, $account->{home}, $flags, 0);
-  DCT::Error->throw("No se pudo abrir el home de la cuenta para auditoría.") unless defined $fd;
+  DCT::Error->throw(t('err_audit_open_home')) unless defined $fd;
   for my $part (@parts) {
     my $next = DCT::Path::openat($fd, $part, $flags, 0);
     if (!defined $next) {
@@ -52,11 +53,11 @@ sub _ensure_dir {
       }
       DCT::Path::close_fd($fd);
       $fd = DCT::Path::openat(DCT::Path::AT_FDCWD, $account->{home}, $flags, 0);
-      DCT::Error->throw("No se pudo crear el directorio de auditoría.") unless defined $fd;
+      DCT::Error->throw(t('err_audit_mkdir')) unless defined $fd;
       for my $p (@parts) {
         my $n = DCT::Path::openat($fd, $p, $flags, 0);
         DCT::Path::close_fd($fd);
-        DCT::Error->throw("El directorio de auditoría no es válido o es un enlace simbólico.")
+        DCT::Error->throw(t('err_audit_dir_invalid'))
           unless defined $n;
         $fd = $n;
       }
@@ -72,9 +73,9 @@ sub append_events {
   my ($account, $events, $actor, $via) = @_;
   return { wrote => 0, path => audit_path() }
     unless ref $events eq 'ARRAY' && @$events;
-  DCT::Error->throw("Actor de auditoría inválido.")
+  DCT::Error->throw(t('err_audit_actor'))
     unless defined $actor && length $actor && length($actor) <= 128;
-  DCT::Error->throw("Origen de auditoría inválido.")
+  DCT::Error->throw(t('err_audit_origin'))
     unless defined $via && ($via eq 'user' || $via eq 'admin' || $via eq 'reseller' || $via eq 'directadmin');
 
   my $relative = audit_path();
@@ -82,7 +83,7 @@ sub append_events {
   my $now = time();
   my @lines;
   for my $event (@$events) {
-    DCT::Error->throw("Evento de auditoría inválido.") unless ref $event eq 'HASH';
+    DCT::Error->throw(t('err_audit_event')) unless ref $event eq 'HASH';
     my $row = {
       ts            => int($event->{ts} // $now),
       actor         => $actor,
@@ -106,11 +107,11 @@ sub append_events {
     for my $p ('.dct', '.dct/audit') {
       my $full = $account->{home} . '/' . $p;
       if (!-d $full) {
-        mkdir($full, 0700) or DCT::Error->throw("No se pudo escribir la auditoría: $!");
+        mkdir($full, 0700) or DCT::Error->throw(t('err_audit_write_errno', error => $!));
         chown $account->{uid}, -1, $full if $> == 0;
         chmod 0700, $full;
       }
-      DCT::Error->throw("El directorio de auditoría no es válido o es un enlace simbólico.") if -l $full;
+      DCT::Error->throw(t('err_audit_dir_invalid')) if -l $full;
     }
     $dir = _ensure_dir($account, $AUDIT_ROOT);
   }
@@ -119,19 +120,19 @@ sub append_events {
   my $flags = O_WRONLY | O_CREAT | O_APPEND | $O_NOFOLLOW | O_NONBLOCK | $O_CLOEXEC;
   my $fd = DCT::Path::openat($dir, $name, $flags, 0600);
   DCT::Path::close_fd($dir);
-  DCT::Error->throw("No se pudo escribir la auditoría.") unless defined $fd;
+  DCT::Error->throw(t('err_audit_write')) unless defined $fd;
   open my $fh, '>>&=', $fd or do {
     DCT::Path::close_fd($fd);
-    DCT::Error->throw("No se pudo escribir la auditoría.");
+    DCT::Error->throw(t('err_audit_write'));
   };
   my @st = stat($fh);
   unless (@st && -f $fh && $st[4] == $account->{uid}) {
     close $fh;
-    DCT::Error->throw("El archivo de auditoría no es válido.");
+    DCT::Error->throw(t('err_audit_file_invalid'));
   }
   print {$fh} $payload or do {
     close $fh;
-    DCT::Error->throw("No se pudo escribir la auditoría.");
+    DCT::Error->throw(t('err_audit_write'));
   };
   close $fh;
   if ($> == 0) {
@@ -161,7 +162,7 @@ sub list_months {
 sub read_month {
   my ($account, $month, $limit) = @_;
   $limit //= 500;
-  DCT::Error->throw("Límite de auditoría inválido.")
+  DCT::Error->throw(t('err_audit_limit'))
     unless defined $limit && $limit =~ /^\d+$/ && $limit >= 1 && $limit <= 5000;
   my $relative = audit_path($month);
   my $full = $account->{home} . '/' . $relative;
@@ -171,7 +172,7 @@ sub read_month {
   my @st = stat($fh);
   unless (@st && $st[4] == $account->{uid}) {
     close $fh;
-    DCT::Error->throw("Archivo de auditoría inválido.");
+    DCT::Error->throw(t('err_audit_file_invalid'));
   }
   my @events;
   while (my $line = <$fh>) {

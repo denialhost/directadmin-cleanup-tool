@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use Cwd qw(realpath);
 use DCT::Error;
+use DCT::I18N qw(t);
 use Fcntl qw(O_RDONLY O_WRONLY O_RDWR O_CREAT O_APPEND O_NONBLOCK);
 use POSIX qw(S_ISDIR S_ISREG);
 
@@ -21,13 +22,13 @@ my $O_CLOEXEC   = eval { Fcntl::O_CLOEXEC() }   // 524288;
 
 sub validate_relative {
   my ($relative) = @_;
-  DCT::Error->throw("Ruta inválida.")
+  DCT::Error->throw(t('err_path_invalid'))
     unless defined $relative && length $relative && $relative !~ /[\\\0]/;
-  DCT::Error->throw("La ruta debe estar dentro de la cuenta.")
+  DCT::Error->throw(t('err_path_outside'))
     if substr($relative, 0, 1) eq '/';
   my @parts = split m{/}, $relative, -1;
   for my $p (@parts) {
-    DCT::Error->throw("La ruta debe estar dentro de la cuenta.")
+    DCT::Error->throw(t('err_path_outside'))
       if $p eq '' || $p eq '.' || $p eq '..';
   }
   return \@parts;
@@ -58,11 +59,11 @@ sub open_parent {
   my $parts = validate_relative($relative);
   my $flags = O_RDONLY | $O_DIRECTORY | $O_NOFOLLOW | $O_CLOEXEC;
   my $fd = openat(AT_FDCWD, $account->{home}, $flags, 0);
-  DCT::Error->throw("No se pudo abrir el home de la cuenta.") unless defined $fd;
+  DCT::Error->throw(t('err_path_open_home')) unless defined $fd;
   for my $i (0 .. $#$parts - 1) {
     my $next = openat($fd, $parts->[$i], $flags, 0);
     close_fd($fd);
-    DCT::Error->throw("Ruta inaccesible o enlace simbólico dentro de la cuenta.")
+    DCT::Error->throw(t('err_path_inaccessible'))
       unless defined $next;
     $fd = $next;
   }
@@ -74,14 +75,14 @@ sub safe_stat {
   my ($fd, $name) = open_parent($account, $relative);
   my $file_fd = openat($fd, $name, O_RDONLY | $O_NOFOLLOW | O_NONBLOCK | $O_CLOEXEC, 0);
   close_fd($fd);
-  DCT::Error->throw("No se pudo leer el archivo (¿enlace simbólico?).") unless defined $file_fd;
+  DCT::Error->throw(t('err_path_read_symlink')) unless defined $file_fd;
   open my $fh, '<&=', $file_fd or do {
     close_fd($file_fd);
-    DCT::Error->throw("No se pudo leer el archivo.");
+    DCT::Error->throw(t('err_path_read'));
   };
   my @st = stat($fh);
   close $fh;
-  DCT::Error->throw("No se pudo leer el archivo.") unless @st;
+  DCT::Error->throw(t('err_path_read')) unless @st;
   return \@st;
 }
 
@@ -91,33 +92,33 @@ sub unlink_relative {
   my $file_fd = openat($fd, $name, O_RDONLY | $O_NOFOLLOW | O_NONBLOCK | $O_CLOEXEC, 0);
   if (!defined $file_fd) {
     close_fd($fd);
-    DCT::Error->throw("No se pudo abrir el archivo para borrar.");
+    DCT::Error->throw(t('err_path_open_delete'));
   }
   open my $fh, '<&=', $file_fd or do {
     close_fd($file_fd);
     close_fd($fd);
-    DCT::Error->throw("No se pudo abrir el archivo.");
+    DCT::Error->throw(t('err_path_open'));
   };
   my @st = stat($fh);
   close $fh;
   unless (@st && S_ISREG($st[2]) && $st[4] == $account->{uid}) {
     close_fd($fd);
-    DCT::Error->throw("El archivo no pertenece a la cuenta analizada.");
+    DCT::Error->throw(t('err_path_wrong_owner'));
   }
   if ($expected_fp) {
     my $fp = fingerprint(\@st);
     unless (_fp_eq($fp, $expected_fp)) {
       close_fd($fd);
-      DCT::Error->throw("El archivo cambió después del análisis. Vuelve a analizar.");
+      DCT::Error->throw(t('err_path_changed'));
     }
     if (($st[3] // 0) != 1) {
       close_fd($fd);
-      DCT::Error->throw("El archivo cambió después del análisis. Vuelve a analizar.");
+      DCT::Error->throw(t('err_path_changed'));
     }
   }
   my $rc = syscall(SYS_unlinkat, int($fd), "$name", 0);
   close_fd($fd);
-  DCT::Error->throw("No se pudo eliminar el archivo.") if !defined $rc || $rc != 0;
+  DCT::Error->throw(t('err_path_unlink')) if !defined $rc || $rc != 0;
   return \@st;
 }
 

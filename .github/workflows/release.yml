@@ -28,6 +28,8 @@ jobs:
         run: |
           node --check assets/app.bundle.js
           node --check assets/admin.bundle.js
+      - name: I18N catalog and UI strings
+        run: python3 tools/check_i18n.py
       - name: Shell syntax
         run: |
           bash -n install-dct.sh
