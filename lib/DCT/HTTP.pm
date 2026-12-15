@@ -3,6 +3,7 @@ use utf8;
 use strict;
 use warnings;
 use DCT::Error;
+use DCT::I18N qw(t);
 use JSON::PP;
 use Digest::SHA qw(sha256_hex);
 
@@ -53,14 +54,14 @@ sub read_body {
   my $max = 1_048_576;
   my $post = $ENV{POST};
   if (defined $post && length $post && $post ne 'stdin=true') {
-    DCT::Error->throw("Solicitud inválida.") if length($post) > $max;
+    DCT::Error->throw(t('err_invalid_request')) if length($post) > $max;
     return $post;
   }
   my $length = $ENV{CONTENT_LENGTH};
   # DirectAdmin omits POST (and may stream the body on stdin) when the body is larger than its env limit.
   my $no_post_var = !defined $post && ($ENV{REQUEST_METHOD} // '') eq 'POST';
   if ((defined $post && $post eq 'stdin=true') || $no_post_var || (defined $length && $length =~ /^\d+$/ && $length > 0)) {
-    DCT::Error->throw("Solicitud inválida.") if defined $length && $length =~ /^\d+$/ && $length > $max;
+    DCT::Error->throw(t('err_invalid_request')) if defined $length && $length =~ /^\d+$/ && $length > $max;
     binmode STDIN;
     my $body = '';
     # Never block forever if DirectAdmin does not close stdin: stop after 3s without data.
@@ -75,7 +76,7 @@ sub read_body {
       last unless $n;
       $body .= $chunk;
     }
-    DCT::Error->throw("Solicitud inválida.") if length($body) > $max;
+    DCT::Error->throw(t('err_invalid_request')) if length($body) > $max;
     return $body;
   }
   return '';
@@ -120,28 +121,28 @@ sub api_url {
 }
 
 sub check_post {
-  DCT::Error->throw("Esta operación requiere POST.")
+  DCT::Error->throw(t('err_post_required'))
     unless ($ENV{REQUEST_METHOD} // '') eq 'POST';
   my $site = $ENV{HTTP_SEC_FETCH_SITE} // '';
-  DCT::Error->throw("La solicitud debe proceder del mismo origen.")
+  DCT::Error->throw(t('err_same_origin'))
     if $site eq 'cross-site' || $site eq 'same-site';
   my $ref = $ENV{HTTP_REFERER};
   if (defined $ref && length $ref) {
     my ($rhost) = $ref =~ m{^https?://([^/?#]+)}i;
     my $host = $ENV{HTTP_HOST} // '';
-    DCT::Error->throw("El origen de la solicitud no coincide con la sesión.")
+    DCT::Error->throw(t('err_origin_mismatch'))
       unless defined $rhost && length $host && lc($rhost) eq lc($host);
   }
   my $expected = csrf_token();
-  DCT::Error->throw("Sesión no válida. Abre el plugin desde DirectAdmin.") unless length $expected;
+  DCT::Error->throw(t('err_session_invalid')) unless length $expected;
   my $given = parse_query()->{csrf} // '';
-  DCT::Error->throw("Solicitud inválida. Abre el plugin desde DirectAdmin.")
+  DCT::Error->throw(t('err_open_from_da'))
     unless length($given) == length($expected);
   my $diff = 0;
   for my $i (0 .. length($expected) - 1) {
     $diff |= ord(substr($given, $i, 1)) ^ ord(substr($expected, $i, 1));
   }
-  DCT::Error->throw("Solicitud inválida. Abre el plugin desde DirectAdmin.") if $diff;
+  DCT::Error->throw(t('err_open_from_da')) if $diff;
 }
 
 sub decode_json_body {
@@ -166,7 +167,7 @@ sub decode_json_body {
     $r =~ s/&quot;/"/g; $r =~ s/&#39;|&#x27;/'/g; $r =~ s/&lt;/</g; $r =~ s/&gt;/>/g; $r =~ s/&amp;/&/g;
     $payload = eval { $JSON->decode($r) };
   }
-  DCT::Error->throw("Solicitud inválida.") unless ref $payload eq 'HASH';
+  DCT::Error->throw(t('err_invalid_request')) unless ref $payload eq 'HASH';
   return $payload;
 }
 
@@ -182,11 +183,11 @@ sub plugin_root {
 
 sub load_asset {
   my ($root, $name) = @_;
-  DCT::Error->throw("Recurso no disponible.")
+  DCT::Error->throw(t('err_resource'))
     unless $name =~ m{\A[a-zA-Z0-9._-]+\z};
   my $path = File::Spec->catfile($root, 'assets', $name);
   $path = File::Spec->catfile($root, 'images', $name) unless -f $path;
-  open my $fh, '<:raw', $path or DCT::Error->throw("Recurso no disponible.");
+  open my $fh, '<:raw', $path or DCT::Error->throw(t('err_resource'));
   local $/;
   my $data = <$fh>;
   close $fh;

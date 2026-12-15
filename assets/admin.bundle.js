@@ -1,7 +1,18 @@
 
 (function(){
 "use strict";
-const DCT_VERSION = "0.2.0";
+
+const DCT_I18N = (window.DCT_CFG && window.DCT_CFG.messages) || {};
+const DCT_LANG = (window.DCT_CFG && window.DCT_CFG.lang) || 'en';
+const DCT_LOCALE = (window.DCT_CFG && window.DCT_CFG.locale) || (DCT_LANG === 'es' ? 'es-CL' : 'en-US');
+const DCT_VERSION = (window.DCT_CFG && window.DCT_CFG.version) || "0.3.0";
+function t(key, vars){
+  let s = Object.prototype.hasOwnProperty.call(DCT_I18N, key) ? DCT_I18N[key] : key;
+  if (vars) for (const k of Object.keys(vars)) s = s.replace(new RegExp('\\{'+k+'\\}','g'), String(vars[k]));
+  return s;
+}
+function confirmDeleteWord(){ return t('confirm_delete_word'); }
+function confirmMailWord(){ return t('confirm_mail_word'); }
 const $ = id => document.getElementById(id);
 function node(tag, cls, text){const el=document.createElement(tag); if(cls)el.className=cls; if(text!=null)el.textContent=text; return el;}
 
@@ -9,7 +20,7 @@ function dctFetch(url, opts, ms){
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctl ? setTimeout(()=>ctl.abort(), ms || 90000) : null;
   if (ctl) opts.signal = ctl.signal;
-  return fetch(url, opts).then(r=>{ if(timer) clearTimeout(timer); return r; }, e=>{ if(timer) clearTimeout(timer); throw (e && e.name==='AbortError') ? new Error('La solicitud a DirectAdmin tardó demasiado y se canceló. Vuelve a intentarlo.') : new Error('No se pudo contactar con DirectAdmin: ' + (e && e.message || e)); });
+  return fetch(url, opts).then(r=>{ if(timer) clearTimeout(timer); return r; }, e=>{ if(timer) clearTimeout(timer); throw (e && e.name==='AbortError') ? new Error(t('request_timeout')) : new Error(t('request_contact',{error:(e && e.message || e)})); });
 }
 function dctForm(body){ return 'payload=' + encodeURIComponent(JSON.stringify(body)); }
 function apiBase(){
@@ -30,7 +41,7 @@ async function request(action, body, user){
     headers: body ? {'Content-Type':'application/x-www-form-urlencoded'} : {},
     body: body ? dctForm(body) : undefined
   }, 90000);
-  let data; try { data = await response.json(); } catch { throw new Error('Sesión expirada o respuesta inválida.'); }
+  let data; try { data = await response.json(); } catch { throw new Error(t('session_invalid')); }
   if (!response.ok || data.error) throw new Error(data.error || 'Error');
   return data;
 }
@@ -46,11 +57,11 @@ function formatDiskMb(value, { asLimit = false } = {}){
   if (value == null || value === '') return '—';
   const raw = String(value).trim();
   if (!raw) return '—';
-  if (/^(unlimited|inf|∞)$/i.test(raw)) return 'Ilimitado';
+  if (/^(unlimited|inf|∞)$/i.test(raw)) return t('unlimited');
   const n = parseFloat(raw.replace(/,/g, '.').replace(/[^\d.]/g, ''));
   if (!Number.isFinite(n)) return raw;
   // quota/límite 0 en DA suele significar ilimitado; uso 0 es vacío
-  if (n === 0) return asLimit ? 'Ilimitado' : '0 MB';
+  if (n === 0) return asLimit ? t('unlimited') : '0 MB';
   if (Math.abs(n) >= 1024) {
     const gb = n / 1024;
     const text = Math.abs(gb - Math.round(gb)) < 0.05 ? String(Math.round(gb)) : gb.toFixed(1).replace(/\.0$/, '');
@@ -77,8 +88,8 @@ function showAccount(user){
   $('banner-user').textContent = user;
   const at = $('account-title'); if (at) at.textContent = user;
   // Soft-navigate: load account view script region by triggering scan UI boot
-  try { if (window.DCT_bootAccount) window.DCT_bootAccount(user); else throw new Error('La vista de cuenta no se inicializó.'); }
-  catch (e) { const n = $('notice'); if (n) { n.textContent = 'No se pudo abrir la cuenta: ' + (e && e.message || e); n.classList.add('error'); n.hidden = false; } }
+  try { if (window.DCT_bootAccount) window.DCT_bootAccount(user); else throw new Error(t('account_boot_fail')); }
+  catch (e) { const n = $('notice'); if (n) { n.textContent = t('account_open_fail',{error:(e && e.message || e)}); n.classList.add('error'); n.hidden = false; } }
 }
 
 function renderAccounts(){
@@ -104,7 +115,7 @@ function renderAccounts(){
     const cells = [a.user, a.domain||'—', a.plan||'—', formatDiskMb(a.diskused), formatDiskMb(a.disklimit, {asLimit:true})];
     for (const c of cells){ const td=document.createElement('td'); td.textContent=c; tr.append(td); }
     const td = document.createElement('td');
-    const btn = node('button','button secondary','Revisar');
+    const btn = node('button','button secondary',t('review'));
     btn.type='button';
     btn.addEventListener('click', ()=>showAccount(a.user));
     td.append(btn); tr.append(td);
@@ -160,7 +171,7 @@ async function openAudit(){
       }
       if (!(data.events || []).length) {
         const empty = document.createElement('p');
-        empty.textContent = 'Sin eventos en este mes.';
+        empty.textContent = t('audit_empty');
         box.append(empty);
       }
     }
@@ -190,8 +201,8 @@ function renderUpdate(){
   }
   if (status) {
     status.textContent = updateState.update_available
-      ? `Instalada v${updateState.installed}. Disponible v${updateState.latest}.`
-      : `Versión instalada: v${updateState.installed}. Estás al día (última publicada: v${updateState.latest}).`;
+      ? t('upd_installed', {version: updateState.installed}) + ' ' + t('upd_available', {version: updateState.latest})
+      : t('upd_uptodate', {version: updateState.installed});
   }
   if (!updateState.update_available) {
     banner.hidden = true;
@@ -200,16 +211,15 @@ function renderUpdate(){
     return;
   }
   banner.hidden = false;
-  $('update-title').textContent = `DCT v${updateState.latest} disponible`;
-  $('update-message').textContent = `Tienes v${updateState.installed}. La actualización descarga el instalador verificado por SHA-256 desde GitHub.`;
+  $('update-title').textContent = t('upd_available', {version: updateState.latest});
+  $('update-message').textContent = t('upd_have', {current: updateState.installed});
   const meta = $('update-meta');
   if (meta) {
-    const when = updateState.published_at ? ` · publicada ${updateState.published_at}` : '';
-    meta.textContent = `${updateState.release_name || ''}${when}`;
+    meta.textContent = t('upd_meta', {version: updateState.latest, date: updateState.published_at || ''});
   }
   apply.hidden = false;
   apply.disabled = updateBusy;
-  apply.textContent = `Actualizar a v${updateState.latest}`;
+  apply.textContent = t('upd_apply_to', {version: updateState.latest});
 }
 
 async function checkUpdate(){
@@ -217,14 +227,14 @@ async function checkUpdate(){
   const btn = $('check-update');
   const notice = $('list-notice');
   updateBusy = true;
-  if (btn) { btn.disabled = true; btn.textContent = 'Buscando…'; }
+  if (btn) { btn.disabled = true; btn.textContent = t('upd_searching'); }
   if (notice) notice.hidden = true;
   try {
     updateState = await request('update_check');
     renderUpdate();
     if (notice && !updateState.update_available) {
       notice.classList.remove('error');
-      notice.textContent = `No hay actualizaciones. Última release: v${updateState.latest}.`;
+      notice.textContent = t('upd_uptodate', {version: updateState.latest});
       notice.hidden = false;
     }
   } catch (e) {
@@ -232,12 +242,12 @@ async function checkUpdate(){
     renderUpdate();
     if (notice) {
       notice.classList.add('error');
-      notice.textContent = e.message || 'No se pudo consultar GitHub.';
+      notice.textContent = e.message || t('upd_failed');
       notice.hidden = false;
     }
   } finally {
     updateBusy = false;
-    if (btn) { btn.disabled = false; btn.textContent = 'Buscar actualización'; }
+    if (btn) { btn.disabled = false; btn.textContent = t('upd_check_btn'); }
     renderUpdate();
   }
 }
@@ -245,14 +255,14 @@ async function checkUpdate(){
 async function applyUpdate(){
   if (!updateState?.update_available || updateBusy) return;
   const latest = updateState.latest;
-  if (!window.confirm(`¿Actualizar DCT a v${latest} ahora? Puede tardar hasta un minuto.`)) return;
+  if (!window.confirm(t('upd_confirm', {version: latest}))) return;
   const btn = $('apply-update');
   const check = $('check-update');
   const banner = $('update-banner');
   const notice = $('list-notice');
   updateBusy = true;
   if (banner) banner.classList.add('busy');
-  if (btn) { btn.disabled = true; btn.textContent = `Actualizando a v${latest}…`; }
+  if (btn) { btn.disabled = true; btn.textContent = t('upd_applying'); }
   if (check) check.disabled = true;
   try {
     const result = await request('update_apply', {version: latest, confirm: true}, null);
@@ -260,7 +270,7 @@ async function applyUpdate(){
     renderUpdate();
     if (notice) {
       notice.classList.remove('error');
-      notice.textContent = result.message || `DCT se actualizó a v${result.installed}. Recarga el panel.`;
+      notice.textContent = result.message || t('upd_ok', {version: result.installed || latest});
       notice.hidden = false;
     }
     const fv = $('footer-version');
@@ -268,7 +278,7 @@ async function applyUpdate(){
   } catch (e) {
     if (notice) {
       notice.classList.add('error');
-      notice.textContent = e.message || 'La actualización falló.';
+      notice.textContent = e.message || t('upd_failed');
       notice.hidden = false;
     }
   } finally {

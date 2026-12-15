@@ -14,17 +14,19 @@ use DCT::Quota;
 use DCT::Scan;
 use DCT::UI;
 use DCT::Update;
+use DCT::I18N qw(t);
 
 sub handle_page {
   my (%opts) = @_;
+  DCT::I18N::reset_cache();
   my $via   = $opts{via} // 'user';
   my $mode  = $opts{mode} // 'user';  # user | admin
   eval {
     # Solo validar sesión; la página no necesita target todavía.
     my $remote = DCT::Account::remote_user();
-    DCT::Error->throw("Sesión no autenticada.") unless length $remote;
+    DCT::Error->throw(t('err_session')) unless length $remote;
     if ($via eq 'admin') {
-      DCT::Error->throw("DCT admin requiere sesión administrativa.")
+      DCT::Error->throw(t('err_admin_session'))
         unless $> == 0 || _is_admin_user($remote);
     }
     my $html = DCT::UI::render_page(mode => $mode, via => $via, version => DCT::VERSION);
@@ -33,9 +35,7 @@ sub handle_page {
   } or do {
     my $err = "$@";
     $err =~ s/\s+$//;
-    DCT::HTTP::print_html("<p>No se pudo cargar DCT: "
-        . _escape($err)
-        . "</p>");
+    DCT::HTTP::print_html("<p>" . _escape(t('err_load_page', error => $err)) . "</p>");
   };
 }
 
@@ -55,6 +55,7 @@ sub _is_admin_user {
 }
 
 sub handle_api {
+  DCT::I18N::reset_cache();
   my (%opts) = @_;
   my $via = $opts{via} // 'user';
   my $query = DCT::HTTP::parse_query();
@@ -63,23 +64,23 @@ sub handle_api {
   eval {
     # Identidad: siempre desde el entorno de DirectAdmin (USERNAME), nunca desde la query.
     my $remote = DCT::Account::remote_user();
-    DCT::Error->throw("Sesión no autenticada.") unless length $remote;
-    DCT::Error->throw("Solo admin puede usar este nivel.")
+    DCT::Error->throw(t('err_session')) unless length $remote;
+    DCT::Error->throw(t('err_admin_level'))
       if $via eq 'admin' && !_is_admin_user($remote);
 
     # Actualizaciones: solo admin/root, sin impersonar otra cuenta.
     if ($via eq 'admin' && $action eq 'update_check' && ($ENV{REQUEST_METHOD} // 'GET') eq 'GET') {
-      DCT::Error->throw("Solo admin root puede comprobar actualizaciones.") unless $> == 0;
+      DCT::Error->throw(t('err_admin_check_update')) unless $> == 0;
       return DCT::HTTP::print_raw(body => DCT::Update::check_for_update());
     }
     if ($via eq 'admin' && $action eq 'update_apply') {
-      DCT::Error->throw("Solo admin root puede actualizar DCT.") unless $> == 0;
+      DCT::Error->throw(t('err_admin_apply_update')) unless $> == 0;
       DCT::HTTP::check_post();
       my $raw = DCT::HTTP::read_body();
-      DCT::Error->throw("El tamaño de la solicitud no es válido.")
+      DCT::Error->throw(t('err_body_size'))
         unless length($raw) > 0 && length($raw) <= 1_048_576;
       my $payload = DCT::HTTP::decode_json_body($raw);
-      DCT::Error->throw("Confirma la actualización para continuar.")
+      DCT::Error->throw(t('err_confirm_update'))
         unless $payload->{confirm};
       return DCT::HTTP::print_raw(body => DCT::Update::apply_update($payload->{version}));
     }

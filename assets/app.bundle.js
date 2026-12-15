@@ -1,20 +1,31 @@
 (function(){
 "use strict";
-const DCT_VERSION = "0.2.0";
+
+const DCT_I18N = (window.DCT_CFG && window.DCT_CFG.messages) || {};
+const DCT_LANG = (window.DCT_CFG && window.DCT_CFG.lang) || 'en';
+const DCT_LOCALE = (window.DCT_CFG && window.DCT_CFG.locale) || (DCT_LANG === 'es' ? 'es-CL' : 'en-US');
+const DCT_VERSION = (window.DCT_CFG && window.DCT_CFG.version) || "0.3.0";
+function t(key, vars){
+  let s = Object.prototype.hasOwnProperty.call(DCT_I18N, key) ? DCT_I18N[key] : key;
+  if (vars) for (const k of Object.keys(vars)) s = s.replace(new RegExp('\\{'+k+'\\}','g'), String(vars[k]));
+  return s;
+}
+function confirmDeleteWord(){ return t('confirm_delete_word'); }
+function confirmMailWord(){ return t('confirm_mail_word'); }
 // ---- model ----
-const categories = {all:'Todos',trash:'Papelera',logs:'Registros',backups:'Respaldos',spam:'Spam',mail_trash:'Papelera de correo'};
+const categories = {all:t('cat_all'),trash:t('cat_trash'),logs:t('cat_logs'),backups:t('cat_backups'),spam:t('cat_spam'),mail_trash:t('cat_mail_trash')};
 const formatBytes = value => {
   if (value == null || !Number.isFinite(value)) return '—';
   if (value === 0) return '0 B';
   const n = Math.min(4, Math.max(0, Math.floor(Math.log(Math.abs(value)) / Math.log(1024))));
-  return `${new Intl.NumberFormat('es-CL',{maximumFractionDigits:n ? 2 : 0}).format(value / 1024 ** n)} ${['B','KiB','MiB','GiB','TiB'][n]}`;
+  return `${new Intl.NumberFormat(DCT_LOCALE,{maximumFractionDigits:n ? 2 : 0}).format(value / 1024 ** n)} ${['B','KiB','MiB','GiB','TiB'][n]}`;
 };
 const percent = (value, total) => total > 0 && value != null ? value / total * 100 : null;
-const formatPercent = value => value == null ? '—' : `${new Intl.NumberFormat('es-CL',{maximumFractionDigits:1}).format(value)} %`;
+const formatPercent = value => value == null ? '—' : `${new Intl.NumberFormat(DCT_LOCALE,{maximumFractionDigits:1}).format(value)} %`;
 const storageCategories = {
-  mail:{label:'Correo',color:'#4f82c9'}, web:{label:'Web',color:'#9274c7'},
-  databases:{label:'Bases de datos',color:'#d6a044'}, backups:{label:'Respaldos',color:'#6f9c69'},
-  logs:{label:'Registros',color:'#c77e66'}, other:{label:'Otros',color:'#8a969a'}
+  mail:{label:t('storage_mail'),color:'#4f82c9'}, web:{label:t('storage_web'),color:'#9274c7'},
+  databases:{label:t('storage_databases'),color:'#d6a044'}, backups:{label:t('storage_backups'),color:'#6f9c69'},
+  logs:{label:t('storage_logs'),color:'#c77e66'}, other:{label:t('storage_other'),color:'#8a969a'}
 };
 function storageSegments(quota, storage) {
   const valid=n=>Number.isFinite(n)&&n>=0;
@@ -29,7 +40,7 @@ function storageSegments(quota, storage) {
     if(excess<=Math.max(1048576,used*.01) && other?.bytes>=excess){other.bytes-=excess;measured=used;}
     else {known=false;inconsistent=true;}
   }
-  if(!known){rows=used===null?[]:[{key:'unknown',label:'Ocupado',color:'#8a969a',bytes:used}];measured=used||0;}
+  if(!known){rows=used===null?[]:[{key:'unknown',label:t('storage_used'),color:'#8a969a',bytes:used}];measured=used||0;}
   const total=used===null?measured:used;
   if(known && total>measured) {
     const other=rows.find(item=>item.key==='other');
@@ -38,7 +49,7 @@ function storageSegments(quota, storage) {
   }
   const limit=valid(quota?.limit_bytes)&&quota.limit_bytes>0?quota.limit_bytes:null;
   const denominator=Math.max(limit||0,total);
-  if(limit!==null) rows.push({key:'free',label:'Libre',color:'#e9eee5',bytes:Math.max(0,limit-total)});
+  if(limit!==null) rows.push({key:'free',label:t('storage_free'),color:'#e9eee5',bytes:Math.max(0,limit-total)});
   return {known,total,denominator,inconsistent,discrepancy:inconsistent,segments:rows.map(item=>({...item,width:denominator>0?item.bytes/denominator*100:0}))};
 }
 function totals(items, selected, quota) {
@@ -51,12 +62,12 @@ function totals(items, selected, quota) {
     projectedUsed, projectedFree:limit == null || projectedUsed == null ? null : Math.max(0,limit - projectedUsed)};
 }
 function filterItems(items, {category='all',search='',age=0,sort='size',now=Date.now()/1000}={}) {
-  const query=search.toLocaleLowerCase('es');
+  const query=search.toLocaleLowerCase(DCT_LANG);
   return items.filter(i => (category === 'all' || i.category === category)
-    && (!query || `${i.name} ${i.path} ${i.account || ''}`.toLocaleLowerCase('es').includes(query))
+    && (!query || `${i.name} ${i.path} ${i.account || ''}`.toLocaleLowerCase(DCT_LANG).includes(query))
     && (!age || now - i.modified_at > age * 86400))
     .sort((a,b) => sort === 'oldest' ? a.modified_at - b.modified_at : sort === 'name'
-      ? a.name.localeCompare(b.name,'es') : b.reclaimable_bytes - a.reclaimable_bytes);
+      ? a.name.localeCompare(b.name,DCT_LANG) : b.reclaimable_bytes - a.reclaimable_bytes);
 }
 
 // Group presentation only. Selections and deletion requests keep each exact item.
@@ -71,7 +82,7 @@ function candidateRows(items, options={}) {
     const key=JSON.stringify([item.category,account]);
     let group=groups.get(key);
     if (!group) {
-      group={...item,id:`group:${key}`,name:item.category==='trash'?'Papelera de archivos':`${categories[item.category]} · ${account || 'Cuenta principal'}`,
+      group={...item,id:`group:${key}`,name:item.category==='trash'?t('group_trash_name'):`${categories[item.category]} · ${account || t('group_main_account')}`,
         members:[],grouped:true,size_bytes:0,reclaimable_bytes:0,modified_at:0,paths:[]};
       groups.set(key,group);rows.push(group);
     }
@@ -86,7 +97,7 @@ function candidateRows(items, options={}) {
     let length=0;while(length<parents[0].length && parents.every(path=>path[length]===parents[0][length]))length++;
     group.path=parents[0].slice(0,length).join('/')+'/';
     group.relative_path=group.name;
-    group.reason=`${group.members.length} ${group.category==='trash'?'archivos':'mensajes'} incluidos según los filtros actuales. Cada elemento se valida antes de borrar.`;
+    group.reason=t('group_reason',{count:group.members.length, kind: group.category==='trash'?t('kind_files'):t('kind_messages')});
     delete group.paths;
   }
   return filterItems(rows,{sort:options.sort || 'size'});
@@ -99,15 +110,15 @@ function presetDate(preset, now = new Date()) {
   let year=now.getFullYear(), month=now.getMonth();
   if(preset==='month'){month--;if(month<0){month=11;year--;}}
   else if(preset==='year')year--;
-  else throw new Error('Selecciona un período válido.');
+  else throw new Error(t('err_period'));
   const day=Math.min(now.getDate(),new Date(year,month+1,0).getDate());
   return localDateString(new Date(year,month,day));
 }
 function cutoffFromDate(value, now = new Date()) {
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error('Selecciona una fecha válida.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error(t('err_date'));
   const [year,month,day]=value.split('-').map(Number);
   const local=new Date(year,month-1,day);
-  if(year<1970 || localDateString(local)!==value || local>now)throw new Error('La fecha debe ser válida y no estar en el futuro.');
+  if(year<1970 || localDateString(local)!==value || local>now)throw new Error(t('err_date_future'));
   // Freeze the first representable time if a daylight-saving change skips midnight.
   return {date:value,utc_offset_minutes:-local.getTimezoneOffset(),start_hour:local.getHours(),start_minute:local.getMinutes()};
 }
@@ -121,7 +132,7 @@ function cutoffLabel(cutoff) {
   return `${day}/${month}/${year} a las ${time} (UTC${sign}${hours}:${minutes})`;
 }
 function canConfirmMail({word,irreversible,allFolders,allAck,busy=false}) {
-  return !busy && word==='ELIMINAR CORREOS' && irreversible===true && (!allFolders || allAck===true);
+  return !busy && word===confirmMailWord() && irreversible===true && (!allFolders || allAck===true);
 }
 // ---- activity ----
 
@@ -134,7 +145,7 @@ function progressState(completed, total) {
 function groupFailures(failures = []) {
   const groups = new Map();
   for (const failure of failures) {
-    const reason = String(failure.error || 'No se pudo completar la operación.');
+    const reason = String(failure.error || t('failure_default'));
     if (!groups.has(reason)) groups.set(reason, {reason, count:0, examples:[]});
     const group = groups.get(reason);
     group.count++;
@@ -145,9 +156,10 @@ function groupFailures(failures = []) {
 
 function resultSummary({deleted=0, bytes=0, failed=0, mail=false, demo=false, interrupted=false}) {
   const single = mail ? 'correo' : 'elemento', plural = mail ? 'correos' : 'elementos';
-  const prefix = demo ? 'Simulación: ' : '';
-  if (interrupted) return `${prefix}Proceso interrumpido. ${deleted} eliminaciones confirmadas. Vuelve a analizar antes de reintentar.`;
-  const result = deleted ? `${deleted} ${deleted === 1 ? single + ' eliminado' : plural + ' eliminados'}. ${formatBytes(bytes)} de ahorro estimado.` : `No se eliminó ningún ${single}.`;
+  const prefix = demo ? t('sim_prefix') : '';
+  if (interrupted) return t('result_interrupted',{prefix, deleted});
+  const word = deleted === 1 ? single + ' ' + t('word_deleted_one') : plural + ' ' + t('word_deleted_many');
+  const result = deleted ? t('result_deleted',{deleted, word, bytes:formatBytes(bytes)}) : t('result_none',{single});
   return `${prefix}${result}${failed ? ` ${failed} pendientes. Vuelve a analizar.` : ''}`;
 }
 
@@ -175,7 +187,7 @@ function renderDetails(container, messages = [], failures = []) {
     for (const path of group.examples) { const item = doc.createElement('li'); item.textContent = path; examples.append(item); }
     content.append(examples);
   }
-  const hint = doc.createElement('p'); hint.textContent = 'Aquí se muestran motivos agrupados y algunos ejemplos. El informe incluye todos los detalles.';
+  const hint = doc.createElement('p'); hint.textContent = t('details_help');
   content.append(hint);
   const download = doc.createElement('button');
   download.type = 'button'; download.className = 'text-button'; download.textContent = 'Descargar informe completo';
@@ -205,7 +217,7 @@ function createActivity(doc = document) {
     if (label) label.hidden = progress.percent === null;
     if (progress.percent !== null) {
       if (bar) bar.value = progress.percent;
-      if (label) label.textContent = `${progress.percent} % · ${progress.completed.toLocaleString('es-CL')} de ${progress.total.toLocaleString('es-CL')} procesados`;
+      if (label) label.textContent = `${progress.percent} % · ${progress.completed.toLocaleString(DCT_LOCALE)} de ${progress.total.toLocaleString(DCT_LOCALE)} procesados`;
     }
     if (!dialog.open) dialog.showModal();
   }
@@ -217,7 +229,7 @@ function createActivity(doc = document) {
 }
 const folderLabel=name=>{
   const short=name.startsWith('INBOX.')?name.slice(6):name;
-  return ({inbox:'Recibidos',sent:'Enviados',drafts:'Borradores',trash:'Papelera',spam:'Spam',junk:'Spam',archive:'Archivo'})[short.toLowerCase()]||short.replaceAll('.',' / ');
+  return ({inbox:t('folder_inbox'),sent:t('folder_sent'),drafts:t('folder_drafts'),trash:t('folder_trash_short'),spam:t('cat_spam'),junk:'Spam',archive:t('folder_archive_short')})[short.toLowerCase()]||short.replaceAll('.',' / ');
 };
 
 function setupMailCleanup(host) {
@@ -231,23 +243,23 @@ function setupMailCleanup(host) {
   function updateDate(){
     $('mail-date').max=localDateString();$('mail-date').min='1970-01-02';
     if($('mail-preset').value!=='custom')$('mail-date').value=presetDate($('mail-preset').value);
-    try{$('mail-cutoff-help').textContent=`Antes del ${cutoffLabel(currentCutoff())}. Se conservan los mensajes de ese momento en adelante. Se usa la fecha interna del mensaje almacenada en el servidor.`;}
+    try{$('mail-cutoff-help').textContent=t('mail_cutoff_help',{label:cutoffLabel(currentCutoff())});}
     catch(err){$('mail-cutoff-help').textContent=err.message;}
     invalidate();controls();
   }
-  function shownAccounts(){const query=$('mail-account-search').value.toLocaleLowerCase('es');return state.accounts.filter(a=>a.address.toLocaleLowerCase('es').includes(query));}
+  function shownAccounts(){const query=$('mail-account-search').value.toLocaleLowerCase(DCT_LANG);return state.accounts.filter(a=>a.address.toLocaleLowerCase(DCT_LANG).includes(query));}
   function renderAccounts(){
     $('mail-accounts').replaceChildren();const shown=shownAccounts();
     for(const account of shown){
-      const label=el('label','mail-account'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=state.selected.has(account.address);checkbox.disabled=state.busy||state.loading;checkbox.setAttribute('aria-label',`Seleccionar correo ${account.address}`);
+      const label=el('label','mail-account'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=state.selected.has(account.address);checkbox.disabled=state.busy||state.loading;checkbox.setAttribute('aria-label',t('select_mail',{address:account.address}));
       const info=el('span','mail-account-info');info.append(el('strong','',account.address));if(account.main)info.append(el('small','','Cuenta principal'));
       label.append(checkbox,el('span','mail-account-icon','✉'),info);checkbox.addEventListener('change',()=>{checkbox.checked?state.selected.add(account.address):state.selected.delete(account.address);invalidate();renderAccounts();controls();});$('mail-accounts').append(label);
     }
-    if(!shown.length)$('mail-accounts').append(el('p','mail-help',state.loading?'Cargando cuentas…':'No hay cuentas que coincidan.'));
+    if(!shown.length)$('mail-accounts').append(el('p','mail-help',state.loading?t('mail_loading'):'No hay cuentas que coincidan.'));
     const ids=new Set(shown.map(a=>a.address)),hidden=[...state.selected].filter(a=>!ids.has(a)).length;
-    $('mail-account-count').textContent=`${state.selected.size} de ${state.accounts.length} cuentas seleccionadas${hidden?` · ${hidden} fuera del filtro`:''}`;
+    $('mail-account-count').textContent=t('mail_accounts_selected',{n:state.selected.size,total:state.accounts.length})+(hidden?t('mail_outside_filter',{n:hidden}):'');
     const all=shown.length>0&&shown.every(a=>state.selected.has(a.address));
-    $('mail-select-visible').textContent=all?'Desmarcar cuentas visibles':'Seleccionar cuentas visibles';
+    $('mail-select-visible').textContent=all?'Desmarcar cuentas visibles':t('mail_select_vis');
     $('mail-select-visible').disabled=state.busy||state.loading||!shown.length;
   }
   function controls(){
@@ -261,7 +273,7 @@ function setupMailCleanup(host) {
   }
   async function loadAccounts(){
     if(host.isBusy()&&!state.loading)return;
-    const ticket=host.activity.begin({title:'Preparando tus correos',message:'Espera mientras obtenemos las cuentas de correo.'});
+    const ticket=host.activity.begin({title:'Preparando tus correos',message:t('mail_wait_accounts')});
     state.loading=true;invalidate();renderAccounts();controls();
     try{const data=await host.request('mail_accounts');state.accounts=data.accounts;const allowed=new Set(data.accounts.map(a=>a.address));state.selected=new Set([...state.selected].filter(a=>allowed.has(a)));}
     catch(err){notice(err.message,true);}
@@ -269,16 +281,16 @@ function setupMailCleanup(host) {
   }
   function renderPreview(){
     const result=state.preview;$('mail-preview-empty').hidden=true;$('mail-preview-result').hidden=false;
-    $('mail-preview-caption').textContent=`${result.partial?'Vista previa parcial':'Vista previa'} · anteriores al ${cutoffLabel(result.cutoff)} · ${result.scope==='all'?'todas las carpetas':'solo spam y papelera'}.`;
-    $('mail-message-total').textContent=result.messages.toLocaleString('es-CL');$('mail-estimate').textContent=formatBytes(result.estimated_bytes);
+    $('mail-preview-caption').textContent=`${result.partial?'Vista previa parcial':'Vista previa'} · anteriores al ${cutoffLabel(result.cutoff)} · ${result.scope==='all'?t('all_folders_label'):t('scope_spam_trash')}.`;
+    $('mail-message-total').textContent=result.messages.toLocaleString(DCT_LOCALE);$('mail-estimate').textContent=formatBytes(result.estimated_bytes);
     const pct=percent(result.estimated_bytes,result.quota?.limit_bytes);
-    $('mail-estimate-percent').textContent=pct==null?'El porcentaje de la cuota no está disponible.':`${formatPercent(pct)} de la cuota de tu cuenta · estimado`;
+    $('mail-estimate-percent').textContent=pct==null?t('quota_pct_na'):t('mail_quota_est',{pct:formatPercent(pct)});
     $('mail-preview-accounts').replaceChildren();
     for(const account of result.accounts){
       const detail=el('details','mail-account-result'),summary=el('summary');summary.append(el('strong','',account.address),el('span','',`${account.messages} correos · ${formatBytes(account.estimated_bytes)}`));detail.append(summary);
       const folders=el('div','mail-folder-list');
       for(const folder of account.folders){const row=el('div','breakdown-row');row.title=folder.name;row.append(el('span','',folderLabel(folder.name)),el('span','',`${folder.messages} · ${formatBytes(folder.bytes)}`));folders.append(row);}
-      if(!account.messages)folders.append(el('p','mail-help','No se identificaron mensajes anteriores a la fecha en el alcance elegido.'));
+      if(!account.messages)folders.append(el('p','mail-help',t('mail_none_found')));
       detail.append(folders);$('mail-preview-accounts').append(detail);
     }
     const warnings=[...(result.warnings||[]),...(result.quota?.error?[result.quota.error]:[])];
@@ -288,7 +300,7 @@ function setupMailCleanup(host) {
   async function preview(){
     if(host.isBusy()||$('mail-preview').disabled)return;
     let cutoff;try{cutoff=currentCutoff();}catch(err){notice(err.message,true);return;}
-    const ticket=host.activity.begin({title:'Revisando correos antiguos',message:'Espera mientras generamos la vista previa de los mensajes.'});
+    const ticket=host.activity.begin({title:t('mail_preview_title'),message:t('mail_preview_wait')});
     host.setBusy(true);invalidate();
     try{state.preview=await host.request('mail_preview',{accounts:[...state.selected],cutoff,scope:scope()});host.onQuota(state.preview.quota);renderPreview();$('mail-notice').hidden=true;}
     catch(err){notice(err.message,true);}finally{host.setBusy(false);host.activity.end(ticket);}
@@ -296,7 +308,7 @@ function setupMailCleanup(host) {
   function review(){
     if(!state.preview?.items.length||host.isBusy())return;
     const result=state.preview;
-    $('mail-confirm-summary').textContent=`Se eliminarán ${result.messages} correos anteriores al ${cutoffLabel(result.cutoff)}. Alcance: ${result.scope==='all'?'todas las carpetas':'solo spam y papelera'}. Ahorro estimado: ${formatBytes(result.estimated_bytes)}.${result.partial?' La vista previa es parcial; solo se eliminarán los mensajes identificados.':''}`;
+    $('mail-confirm-summary').textContent=t('mail_confirm_summary',{n:result.messages,label:cutoffLabel(result.cutoff),scope:result.scope==='all'?t('all_folders_label'):t('scope_spam_trash')});
     $('mail-confirm-list').replaceChildren();
     for(const account of result.accounts.filter(a=>a.messages)){
       const row=el('div','confirm-item');row.append(el('span','',`${account.address} · ${account.messages} correos · ${account.folders.map(f=>folderLabel(f.name)).join(', ')}`),el('strong','',formatBytes(account.estimated_bytes)));$('mail-confirm-list').append(row);
@@ -310,23 +322,23 @@ function setupMailCleanup(host) {
     event.preventDefault();if($('mail-confirm-delete').disabled||!state.preview)return;
     const frozen=state.preview,ack=$('mail-all-ack').checked;
     $('mail-confirmation').close();host.setBusy(true);
-    const ticket=host.activity.begin({title:host.demo?'Simulando borrado':'Eliminando correos',message:'Validando los mensajes confirmados y procesando tu selección.',completed:0,total:frozen.items.length});
+    const ticket=host.activity.begin({title:host.demo?'Simulando borrado':t('mail_deleting'),message:t('mail_deleting_msg'),completed:0,total:frozen.items.length});
     let deleted=0,estimated=0,failures=[];const warnings=[];let lastRefresh=null;
     try{
       for(let offset=0;offset<frozen.items.length;offset+=DCT_BATCH){
-        const result=await host.request('mail_delete',{items:frozen.items.slice(offset,offset+DCT_BATCH).map(slimItem),cutoff:frozen.cutoff,scope:frozen.scope,confirm:'ELIMINAR CORREOS',irreversible_ack:true,all_folders_ack:ack});
+        const result=await host.request('mail_delete',{items:frozen.items.slice(offset,offset+DCT_BATCH).map(slimItem),cutoff:frozen.cutoff,scope:frozen.scope,confirm:confirmMailWord(),irreversible_ack:true,all_folders_ack:ack});
         deleted+=result.deleted_ids.length;estimated+=result.estimated_removed_bytes;failures.push(...result.failed);warnings.push(...(result.warnings||[]));if(result.quota?.error)warnings.push(result.quota.error);host.onResult(result);lastRefresh=result.cache_refresh;host.cacheNotice(lastRefresh);
-        host.activity.update(ticket,{completed:Math.min(offset+DCT_BATCH,frozen.items.length),message:`${deleted} eliminados · ${failures.length} pendientes. Continuamos con tu selección.`});
+        host.activity.update(ticket,{completed:Math.min(offset+DCT_BATCH,frozen.items.length),message:t('progress_pending',{deleted,pending:failures.length})});
       }
       if(lastRefresh&&host.followCacheRefresh){
-        host.activity.update(ticket,{message:'Regenerando la cuota en DirectAdmin…'});
+        host.activity.update(ticket,{message:t('cache_regen')});
         await host.followCacheRefresh(lastRefresh);
       }
       invalidate();
       notice(resultSummary({deleted,bytes:estimated,failed:failures.length,mail:true,demo:host.demo}),!!failures.length);
-      if(failures.length||warnings.length){$('mail-preview-result').hidden=false;$('mail-preview-caption').textContent='Resultado de la operación';$('mail-message-total').textContent=String(deleted);$('mail-estimate').textContent=formatBytes(estimated);$('mail-estimate-percent').textContent='Tamaño estimado de los mensajes eliminados; la cuota real se informa arriba.';$('mail-preview-accounts').replaceChildren();$('mail-preview-empty').hidden=true;
+      if(failures.length||warnings.length){$('mail-preview-result').hidden=false;$('mail-preview-caption').textContent=t('op_result');$('mail-message-total').textContent=String(deleted);$('mail-estimate').textContent=formatBytes(estimated);$('mail-estimate-percent').textContent=t('mail_size_note');$('mail-preview-accounts').replaceChildren();$('mail-preview-empty').hidden=true;
         renderDetails($('mail-preview-warnings'),warnings,failures);}
-    }catch(err){invalidate();notice(resultSummary({deleted,mail:true,demo:host.demo,interrupted:true})+' Motivo: '+(err&&err.message||err),true);$('mail-preview-result').hidden=false;$('mail-preview-empty').hidden=true;$('mail-preview-accounts').replaceChildren();$('mail-message-total').textContent=String(deleted);$('mail-estimate').textContent=formatBytes(estimated);$('mail-preview-caption').textContent='Resultado parcial';$('mail-estimate-percent').textContent='Solo se cuentan las eliminaciones confirmadas.';renderDetails($('mail-preview-warnings'),[...warnings,err.message],failures);}
+    }catch(err){invalidate();notice(resultSummary({deleted,mail:true,demo:host.demo,interrupted:true})+' Motivo: '+(err&&err.message||err),true);$('mail-preview-result').hidden=false;$('mail-preview-empty').hidden=true;$('mail-preview-accounts').replaceChildren();$('mail-message-total').textContent=String(deleted);$('mail-estimate').textContent=formatBytes(estimated);$('mail-preview-caption').textContent='Resultado parcial';$('mail-estimate-percent').textContent=t('only_confirmed');renderDetails($('mail-preview-warnings'),[...warnings,err.message],failures);}
     finally{host.setBusy(false);host.activity.end(ticket);}
   }
   $('mail-preset').addEventListener('change',updateDate);$('mail-date').addEventListener('change',updateDate);
@@ -348,9 +360,9 @@ let storageSequence=0;
 let mailControls;
 const activity = createActivity();
 const icons={trash:'♧',logs:'≡',backups:'▤',spam:'✉',mail_trash:'✉'};
-const riskText={candidate:'Candidato',review:'Revisar',protected:'Protegido'};
+const riskText={review:t('risk_review'),protected:t('risk_protected')};
 function node(tag, cls, text) { const el=document.createElement(tag); if(cls)el.className=cls;if(text!=null)el.textContent=text;return el; }
-function memberCount(item){const count=item.members.length;return `${count} ${item.category==='trash'?(count===1?'archivo':'archivos'):(count===1?'mensaje':'mensajes')}`;}
+function memberCount(item){const count=item.members.length;const kind=item.category==='trash'?(count===1?t('kind_file'):t('kind_files')):(count===1?t('kind_message'):t('kind_messages'));return `${count} ${kind}`;}
 function message(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error);$('notice').hidden=false;}
 function warnings(messages=[],failures=[]){renderDetails($('warnings'),messages,failures);}
 function spamItems(){return state.items.filter(item=>item.selectable&&item.category==='spam');}
@@ -358,15 +370,15 @@ function cacheNotice(refresh){
   if(!refresh)return;
   $('cache-notice').hidden=false;$('cache-message').textContent=refresh.message;
   if(refresh.status==='built'){
-    $('cache-retry').textContent='Si DirectAdmin aún muestra un valor anterior en otra pantalla, vuelve a abrir Uso del disco o pulsa «Actualizar cuota de DirectAdmin».';
+    $('cache-retry').textContent=t('cache_retry_other');
     return;
   }
   if(refresh.status==='building'){
-    $('cache-retry').textContent='Reintentando automáticamente mientras DirectAdmin termina de regenerar la caché.';
+    $('cache-retry').textContent=t('cache_retrying');
     return;
   }
   const seconds=Math.max(1,refresh.retry_after_seconds||30);
-  $('cache-retry').textContent=`Si aún no ves el cambio, vuelve a consultar en unos ${seconds} segundos o usa «Actualizar cuota de DirectAdmin».`;
+  $('cache-retry').textContent=t('cache_retry_wait',{seconds});
 }
 async function followCacheRefresh(initial){
   let refresh=initial;
@@ -389,7 +401,7 @@ function dctFetch(url, opts, ms){
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctl ? setTimeout(()=>ctl.abort(), ms || 90000) : null;
   if (ctl) opts.signal = ctl.signal;
-  return fetch(url, opts).then(r=>{ if(timer) clearTimeout(timer); return r; }, e=>{ if(timer) clearTimeout(timer); throw (e && e.name==='AbortError') ? new Error('La solicitud a DirectAdmin tardó demasiado y se canceló. Vuelve a intentarlo.') : new Error('No se pudo contactar con DirectAdmin: ' + (e && e.message || e)); });
+  return fetch(url, opts).then(r=>{ if(timer) clearTimeout(timer); return r; }, e=>{ if(timer) clearTimeout(timer); throw (e && e.name==='AbortError') ? new Error(t('request_timeout')) : new Error(t('request_contact',{error:(e && e.message || e)})); });
 }
 function dctForm(body){ return 'payload=' + encodeURIComponent(JSON.stringify(body)); }
 function apiBase(){
@@ -418,7 +430,7 @@ async function request(action,body){
   }, 90000);
   let data;
   try { data = await response.json(); }
-  catch { throw new Error('La sesión de DirectAdmin pudo haber expirado. Vuelve a entrar al plugin.'); }
+  catch { throw new Error(t('session_maybe_expired')); }
   if (!response.ok || data.error) throw new Error(data.error || 'No se pudo completar la solicitud.');
   return data;
 }
@@ -426,7 +438,7 @@ function filters(){return {category:state.category,search:$('search').value,age:
 async function batchRequest(action,body){
   for(let attempt=0;;attempt++){
     try{return await request(action,body);}
-    catch(err){if(attempt>=5||!err.message.includes('ya está procesando otro lote'))throw err;await new Promise(resolve=>setTimeout(resolve,1000));}
+    catch(err){if(attempt>=5||!err.message.includes(t('busy_other_batch')))throw err;await new Promise(resolve=>setTimeout(resolve,1000));}
   }
 }
 function visible(){return candidateRows(state.items,filters());}
@@ -441,15 +453,15 @@ function renderStorage(){
     const entry=node('span','storage-key'),dot=node('i','storage-dot');dot.style.backgroundColor=item.color;
     entry.append(dot,node('span','',item.label),node('strong','',formatBytes(item.bytes)));$('storage-legend').append(entry);descriptions.push(text);
   }
-  $('storage-bar').setAttribute('aria-label',descriptions.join('. ')||'Consultando uso por categoría');
+  $('storage-bar').setAttribute('aria-label',descriptions.join('. ')||t('storage_checking'));
   $('storage-bar').setAttribute('aria-busy',String(state.storage.status==='loading'));
   $('storage-refresh').disabled=state.storage.status==='loading';
-  $('usage-caption').textContent=state.quota.used_bytes==null?'Uso no disponible':state.quota.limit_bytes?`${formatPercent(percent(state.quota.used_bytes,state.quota.limit_bytes))} ocupado actualmente`:'Uso actual';
-  $('storage-note').textContent=state.storage.status==='loading'?'Consultando el uso por categoría…':report.inconsistent?
-    'El desglose no coincide con la cuota y no se muestra. La barra conserva el uso y el espacio libre informados por DirectAdmin.':!report.known?
-    'El desglose no está disponible por ahora. La barra muestra el uso total informado por DirectAdmin.':
+  $('usage-caption').textContent=state.quota.used_bytes==null?'Uso no disponible':state.quota.limit_bytes?t('used_currently',{pct:formatPercent(percent(state.quota.used_bytes,state.quota.limit_bytes))}):'Uso actual';
+  $('storage-note').textContent=state.storage.status==='loading'?t('storage_note_loading2'):report.inconsistent?
+    t('storage_mismatch'):!report.known?
+    t('storage_unavailable'):
     state.storage.source==='filesystem/du'?(state.storage.message||'Desglose estimado desde el disco. Las bases de datos pueden aparecer en Otros.'):
-    'Uso físico en disco. Web incluye public_html y public_ftp; Otros reúne los archivos sin categoría. Las cifras pueden actualizarse con retraso.';
+    t('storage_note_ok');
 }
 async function loadStorage(){
   const sequence=++storageSequence;state.storageStale=false;state.storage={status:'loading'};renderStorage();
@@ -461,16 +473,16 @@ function renderQuota(){
   const q=state.quota;
   const measured=(state.storage&&state.storage.status==='ok'&&Number.isFinite(state.storage.total_bytes))?state.storage.total_bytes:null;
   const usedB=(q.used_bytes==null)?measured:q.used_bytes;
-  $('quota-limit').textContent=q.limit_bytes != null ? formatBytes(q.limit_bytes) : q.unlimited ? 'Ilimitado' : q.unavailable ? 'No disponible' : q.source ? 'No definido' : '—';
+  $('quota-limit').textContent=q.limit_bytes != null ? formatBytes(q.limit_bytes) : q.unlimited ? t('unlimited') : q.unavailable ? t('unavailable') : q.source ? t('undefined') : '—';
   $('quota-used').textContent=formatBytes(usedB);
-  $('quota-free').textContent=q.limit_bytes != null ? formatBytes(q.free_bytes) : q.unlimited ? 'Sin límite' : '—';
-  $('quota-used-percent').textContent=q.limit_bytes ? `${formatPercent(percent(usedB,q.limit_bytes))} de tu cuota` : q.unlimited ? 'Cuota ilimitada' : (q.used_bytes==null&&usedB!=null) ? 'Uso medido en disco' : q.error ? 'Cuota no disponible' : 'Uso informado por DirectAdmin';
-  $('quota-free-percent').textContent=q.limit_bytes ? `${formatPercent(percent(q.free_bytes,q.limit_bytes))} disponible` : q.unlimited ? 'Tu plan no tiene límite de espacio' : 'Sin porcentaje de cuota disponible';
+  $('quota-free').textContent=q.limit_bytes != null ? formatBytes(q.free_bytes) : q.unlimited ? t('no_limit') : '—';
+  $('quota-used-percent').textContent=q.limit_bytes ? t('of_quota',{pct:formatPercent(percent(usedB,q.limit_bytes))}) : q.unlimited ? t('quota_unlimited') : (q.used_bytes==null&&usedB!=null) ? t('quota_disk_measured') : q.error ? t('quota_unavailable_msg') : t('quota_from_da');
+  $('quota-free-percent').textContent=q.limit_bytes ? t('available_pct',{pct:formatPercent(percent(q.free_bytes,q.limit_bytes))}) : q.unlimited ? t('quota_unlimited_plan') : t('no_quota_pct');
   const candidates=state.items.filter(i=>i.selectable);
   const total=candidates.reduce((n,i)=>n+i.reclaimable_bytes,0);
   $('recoverable').textContent=formatBytes(total);
-  $('recoverable-detail').textContent=`${candidates.length} candidatos · ahorro estimado`;
-  $('usage-caption').textContent=q.limit_bytes ? `${formatPercent(percent(q.used_bytes,q.limit_bytes))} ocupado actualmente` : q.unlimited ? 'Cuota ilimitada' : 'Sin cuota finita disponible';
+  $('recoverable-detail').textContent=t('candidates_savings',{n:candidates.length});
+  $('usage-caption').textContent=q.limit_bytes ? t('used_currently',{pct:formatPercent(percent(q.used_bytes,q.limit_bytes))}) : q.unlimited ? t('quota_unlimited') : t('usage_no_finite');
 }
 function renderTabs(){
   $('categories').replaceChildren();
@@ -490,17 +502,17 @@ function renderTable(){
   for(const item of page){
     const selected=item.members.filter(member=>state.selected.has(member.id)).length;
     const row=node('tr',item.grouped?'is-group':'');row.classList.toggle('is-selected',selected>0);
-    const checkCell=node('td','check-cell'),check=node('input');check.type='checkbox';check.checked=selected===item.members.length;check.indeterminate=selected>0&&!check.checked;check.disabled=state.busy;check.setAttribute('aria-label',`Seleccionar ${item.relative_path}`);check.title=item.reason;
+    const checkCell=node('td','check-cell'),check=node('input');check.type='checkbox';check.checked=selected===item.members.length;check.indeterminate=selected>0&&!check.checked;check.disabled=state.busy;check.setAttribute('aria-label',t('select_item',{path:item.relative_path}));check.title=item.reason;
     check.addEventListener('change',()=>{for(const member of item.members)check.checked?state.selected.add(member.id):state.selected.delete(member.id);renderTable();renderSelection();});checkCell.append(check);
-    const fileCell=node('td'),name=node('div','file-name'),info=node('div','file-info');info.append(node('strong','',item.grouped?item.name:item.account?`${item.account} · mensaje ${item.uid}`:item.name));if(item.grouped)info.append(node('span','group-count',memberCount(item)));const path=node('code','',item.path);path.title=item.path;info.append(path);name.append(node('span',`file-symbol ${item.category}`,icons[item.category]||'▤'),info);fileCell.append(name);fileCell.title=item.reason;
+    const fileCell=node('td'),name=node('div','file-name'),info=node('div','file-info');info.append(node('strong','',item.grouped?item.name:item.account?t('message_uid',{account:item.account,uid:item.uid}):item.name));if(item.grouped)info.append(node('span','group-count',memberCount(item)));const path=node('code','',item.path);path.title=item.path;info.append(path);name.append(node('span',`file-symbol ${item.category}`,icons[item.category]||'▤'),info);fileCell.append(name);fileCell.title=item.reason;
     const days=Math.max(0,Math.floor((Date.now()/1000-item.modified_at)/86400));
-    const date=node('td','modified',new Date(item.modified_at*1000).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}));date.append(node('small','',`${days} ${days===1?'día':'días'} atrás`));
-    const size=node('td','size-cell size-value',formatBytes(item.reclaimable_bytes));size.title=`Tamaño lógico: ${formatBytes(item.size_bytes)}. Ahorro estimado según bloques de disco.`;
+    const date=node('td','modified',new Date(item.modified_at*1000).toLocaleDateString(DCT_LOCALE,{day:'2-digit',month:'short',year:'numeric'}));date.append(node('small','',t('relative_ago',{n:days, unit: days===1?t('unit_day'):t('unit_days')})));
+    const size=node('td','size-cell size-value',formatBytes(item.reclaimable_bytes));size.title=t('logical_size',{bytes:formatBytes(item.size_bytes)});
     const risk=node('td'),badge=node('span',`badge ${item.risk}`,riskText[item.risk]);badge.title=item.reason;risk.append(badge);row.append(checkCell,fileCell,date,size,risk);$('file-list').append(row);
   }
   $('empty').hidden=filtered.length>0;
   const elements=filtered.reduce((sum,row)=>sum+row.members.length,0);
-  $('visible-count').textContent=`${filtered.length} filas · ${elements} elementos${state.category!=='all'?` en ${categories[state.category].toLocaleLowerCase('es')}`:''}`;
+  $('visible-count').textContent=t('rows_elements',{rows:filtered.length,elements})+(state.category!=='all'?t('in_category',{category:categories[state.category].toLocaleLowerCase(DCT_LANG)}):'');
   $('page-info').textContent=filtered.length?`Mostrando ${state.page*state.pageSize+1}–${Math.min((state.page+1)*state.pageSize,filtered.length)} de ${filtered.length}`:'Sin resultados';
   $('previous-page').disabled=state.busy||!state.page;$('next-page').disabled=state.busy||state.page>=pages-1;
   updateSelectAll();
@@ -515,7 +527,7 @@ function renderSelection(){
   const t=totals(state.items,state.selected,state.quota);
   $('selected-size').textContent=formatBytes(t.bytes);$('selected-quota-percent').textContent=formatPercent(t.quotaPercent);$('selected-used-percent').textContent=formatPercent(t.usedPercent);
   $('projected-free').textContent=formatBytes(t.projectedFree);
-  $('selected-count').textContent=t.picked.length?`${t.picked.length} elementos seleccionados`:'Ningún elemento seleccionado';
+  $('selected-count').textContent=t.picked.length?t('elements_selected',{n:t.picked.length}):t('plan_none');
   const shownIds=new Set(visible().flatMap(row=>row.members.map(i=>i.id)));const hidden=t.picked.filter(i=>!shownIds.has(i.id)).length;
   $('hidden-selected').textContent=hidden?`${hidden} fuera del filtro actual`:'';
   $('review').disabled=state.busy||!t.picked.length;
@@ -534,8 +546,8 @@ function renderSelection(){
   const projected=limit>0&&t.projectedUsed!=null ? Math.min(100,Math.max(0,t.projectedUsed/limit*100)) : 0;
   // Over-quota usage must be removed before the bar can show newly free quota.
   $('bar-used').style.width=`${projected}%`;$('bar-selected').style.width=`${Math.max(0,current-projected)}%`;
-  $('usage-bar').setAttribute('aria-label',`Ocupado actual ${formatBytes(used)}, selección ${formatBytes(t.bytes)}, libre estimado después de limpiar ${formatBytes(t.projectedFree)}`);
-  $('projected-label').textContent=t.picked.length&&limit?`Quedaría ${formatPercent(percent(t.projectedFree,limit))} libre · estimado`:'Selecciona archivos para ver el cambio';
+  $('usage-bar').setAttribute('aria-label',t('usage_bar_aria',{used:formatBytes(used),selected:formatBytes(t.bytes),free:formatBytes(t.projectedFree)}));
+  $('projected-label').textContent=t.picked.length&&limit?t('projected_free_est',{pct:formatPercent(percent(t.projectedFree,limit))}):t('projected_pick');
   $('usage-projection').hidden=!t.picked.length;
   renderStorage();
 }
@@ -543,9 +555,9 @@ function render(){renderQuota();renderTabs();renderTable();renderSelection();}
 function busy(value){state.busy=value;document.body.classList.toggle('loading',value);$('scan').disabled=value;$('refresh-quota').disabled=value;if($('reset-demo'))$('reset-demo').disabled=value;$('select-spam').disabled=value||!spamItems().length;$('empty-spam').disabled=value||!spamItems().length;for(const id of ['search','age','sort'])$(id).disabled=value;mailControls?.setBusy(value);render();if(!value&&state.storageStale&&state.scannedAt)loadStorage();}
 async function scan(){
   if(state.busy)return;
-  const ticket=activity.begin({title:'Generando tu análisis',message:'Preparando la revisión por etapas…'});
+  const ticket=activity.begin({title:t('activity_title_default'),message:t('activity_preparing')});
   try{state.scanStop=false;busy(true);}catch(err){activity.end(ticket);message('Error interno de la interfaz: '+(err&&err.message||err),true);return;}
-  $('notice').hidden=true;$('activity-stop').hidden=false;$('activity-stop').disabled=false;$('activity-stop').textContent='Pausar análisis';
+  $('notice').hidden=true;$('activity-stop').hidden=false;$('activity-stop').disabled=false;$('activity-stop').textContent=t('pause_scan');
   try{
     if(!state.scanJob){
       const data=await batchRequest('scan_start',{});state.scanJob=data.scan;state.analysisToken=null;state.items=[];state.selected.clear();state.quota=data.quota;
@@ -554,50 +566,50 @@ async function scan(){
     while(!state.scanJob.done&&!state.scanStop){
       const p=state.scanJob;
       activity.update(ticket,{title:p.phase==='files'?'Revisando archivos':'Revisando correo',message:p.phase==='files'?
-        `${p.files_visited.toLocaleString('es-CL')} entradas revisadas · ${p.directories.toLocaleString('es-CL')} carpetas. El análisis continúa sin reiniciar.`:
-        `${p.mail_accounts_done} de ${p.mail_accounts_total} cuentas consultadas · ${p.mail_visited.toLocaleString('es-CL')} registros de correo revisados.`});
+        t('scan_progress_cont',{files:p.files_visited.toLocaleString(DCT_LOCALE),dirs:p.directories.toLocaleString(DCT_LOCALE)}):
+        `${p.mail_accounts_done} de ${p.mail_accounts_total} cuentas consultadas · ${p.mail_visited.toLocaleString(DCT_LOCALE)} registros de correo revisados.`});
       const data=await batchRequest('scan_step',{token:p.token});state.scanJob=data.scan;
     }
-    if(state.scanStop){message('Análisis pausado. Pulsa «Continuar análisis» para retomarlo.');return;}
+    if(state.scanStop){message(t('scan_paused'));return;}
     let offset=0;const items=[];
     do{
-      activity.update(ticket,{title:'Preparando resultados',message:`${items.length.toLocaleString('es-CL')} de ${state.scanJob.candidates.toLocaleString('es-CL')} elementos preparados.`});
+      activity.update(ticket,{title:t('preparing_results'),message:t('items_prepared',{ready:items.length.toLocaleString(DCT_LOCALE),total:state.scanJob.candidates.toLocaleString(DCT_LOCALE)})});
       const data=await batchRequest('scan_results',{token:state.scanJob.token,offset});items.push(...data.items);if(data.quota)state.quota=data.quota;offset=data.next_offset;
     }while(offset!==null);
     const p=state.scanJob;state.items=items;state.analysisToken=p.token;state.scannedAt=p.created;state.storageStale=true;state.page=0;state.scanJob=null;
-    $('scan-meta').textContent=`${p.partial?'Análisis con omisiones':'Análisis completo'} · ${new Date(p.created*1000).toLocaleString('es-CL')} · ${p.visited.toLocaleString('es-CL')} entradas revisadas · archivos y correo`;
+    $('scan-meta').textContent=`${p.partial?t('scan_partial'):t('scan_complete')} · ${new Date(p.created*1000).toLocaleString(DCT_LOCALE)} · ${p.visited.toLocaleString(DCT_LOCALE)} entradas revisadas · archivos y correo`;
     warnings([...p.warnings,...(state.quota.error?[state.quota.error]:[])]);
-  }catch(err){if(/venció|ya no está disponible/.test(err.message))state.scanJob=null;message(err.message,true);if(!state.scannedAt)$('account-name').textContent='Cuenta pendiente de analizar';}
-  finally{$('activity-stop').hidden=true;$('scan').textContent=state.scanJob?'Continuar análisis':'Volver a analizar';busy(false);activity.end(ticket);}
+  }catch(err){if(/venció|ya no está disponible/.test(err.message))state.scanJob=null;message(err.message,true);if(!state.scannedAt)$('account-name').textContent=t('account_pending');}
+  finally{$('activity-stop').hidden=true;$('scan').textContent=state.scanJob?t('continue_scan'):'Volver a analizar';busy(false);activity.end(ticket);}
 }
 function review(){
   const t=totals(state.items,state.selected,state.quota);if(!t.picked.length)return;
-  $('confirm-summary').textContent=`Vas a eliminar ${t.picked.length} elementos. Ahorro estimado: ${formatBytes(t.bytes)} (${formatPercent(t.quotaPercent)} de tu cuota).`;
+  $('confirm-summary').textContent=t('confirm_summary',{count:t.picked.length, bytes:formatBytes(t.bytes), pct:formatPercent(t.quotaPercent)});
   $('confirm-list').replaceChildren();
   for(const item of candidateRows(t.picked)){const row=node('div','confirm-item');row.append(node('span','',item.grouped?`${item.name} · ${memberCount(item)} · ${item.path}`:item.path),node('strong','',formatBytes(item.reclaimable_bytes)));$('confirm-list').append(row);}
   $('backup-ack-row').hidden=!t.picked.some(i=>i.category==='backups');$('backup-ack').checked=false;$('confirm-word').value='';validateConfirm();$('confirmation').showModal();$('confirm-word').focus();
 }
-function validateConfirm(){ $('confirm-delete').disabled=state.busy||$('confirm-word').value!=='ELIMINAR'||(!$('backup-ack-row').hidden&&!$('backup-ack').checked); }
+function validateConfirm(){ $('confirm-delete').disabled=state.busy||$('confirm-word').value!==confirmDeleteWord()||(!$('backup-ack-row').hidden&&!$('backup-ack').checked); }
 async function performDelete(event){
   event.preventDefault();if($('confirm-delete').disabled)return;
   const items=totals(state.items,state.selected,state.quota).picked;
   const backupAck=$('backup-ack').checked;
   mailControls?.invalidate();
   $('confirmation').close();busy(true);
-  const ticket=activity.begin({title:demo?'Simulando limpieza':'Liberando espacio',message:'Validando la selección y procesando los elementos confirmados.',completed:0,total:items.length});
+  const ticket=activity.begin({title:demo?t('sim_cleanup'):t('freeing_space'),message:t('validating_selection'),completed:0,total:items.length});
   let deleted=0,estimated=0,failures=[];const notices=[];let lastRefresh=null;
   try{
     for(let offset=0;offset<items.length;offset+=DCT_BATCH){
-      const result=await request('delete',{items:items.slice(offset,offset+DCT_BATCH).map(slimItem),confirm:'ELIMINAR',backups_ack:backupAck,analysis_token:state.analysisToken});
+      const result=await request('delete',{items:items.slice(offset,offset+DCT_BATCH).map(slimItem),confirm:confirmDeleteWord(),backups_ack:backupAck,analysis_token:state.analysisToken});
       const ids=new Set(result.deleted_ids);deleted+=ids.size;estimated+=result.estimated_removed_bytes;failures.push(...result.failed);
       state.items=state.items.filter(i=>!ids.has(i.id));for(const id of ids)state.selected.delete(id);state.quota=result.quota;
       for(const failure of result.failed)state.selected.delete(failure.id);
       notices.push(...(result.warnings||[]));if(result.quota?.error)notices.push(result.quota.error);render();
       lastRefresh=result.cache_refresh;cacheNotice(lastRefresh);
-      activity.update(ticket,{completed:Math.min(offset+DCT_BATCH,items.length),message:`${deleted} eliminados · ${failures.length} pendientes. Continuamos con tu selección.`});
+      activity.update(ticket,{completed:Math.min(offset+DCT_BATCH,items.length),message:t('progress_pending',{deleted,pending:failures.length})});
     }
     if(lastRefresh){
-      activity.update(ticket,{message:'Regenerando la caché de uso de disco en DirectAdmin…'});
+      activity.update(ticket,{message:t('cache_rebuild')});
       await followCacheRefresh(lastRefresh);
     }
     message(resultSummary({deleted,bytes:estimated,failed:failures.length,demo}),!!failures.length);
@@ -608,10 +620,10 @@ async function performDelete(event){
 $('scan').addEventListener('click',scan);
 $('activity-stop').addEventListener('click',()=>{state.scanStop=true;$('activity-stop').disabled=true;$('activity-stop').textContent='Pausando…';});
 $('storage-refresh').addEventListener('click',loadStorage);
-$('refresh-quota').textContent='Actualizar cuota de DirectAdmin ↻';
+$('refresh-quota').textContent=t('refresh_quota');
 $('refresh-quota').addEventListener('click',async()=>{
   if(state.busy)return;
-  const ticket=activity.begin({title:'Actualizando cuota',message:'Releyendo cuota y desglose…'});
+  const ticket=activity.begin({title:t('activity_quota'),message:t('activity_quota_msg')});
   busy(true);
   try{
     const data=await request('refresh',{});
@@ -619,9 +631,9 @@ $('refresh-quota').addEventListener('click',async()=>{
     if(data.storage){state.storage=data.storage;state.storageStale=false;renderStorage();}
     else state.storageStale=true;
     await followCacheRefresh(data.cache_refresh);
-    data.quota.error?message('No se pudo consultar la cuota. Revisa los detalles.',true):message('Cuota y caché de disco actualizadas.');
+    data.quota.error?message(t('quota_refresh_fail'),true):message(t('quota_refresh_ok'));
     warnings(data.quota.error?[data.quota.error]:[]);
-  }catch(err){message('No se pudo actualizar la cuota. Revisa los detalles.',true);warnings([err.message]);}
+  }catch(err){message(t('quota_update_fail'),true);warnings([err.message]);}
   finally{busy(false);activity.end(ticket);}
 });
 $('select-all').addEventListener('change',()=>{for(const item of visible().flatMap(row=>row.members))$('select-all').checked?state.selected.add(item.id):state.selected.delete(item.id);renderTable();renderSelection();});
@@ -661,7 +673,7 @@ if ((document.body.dataset.mode || 'user') === 'user') {
   a.textContent = 'DenialHost';
   left.append(a);
   const right = document.createElement('span');
-  right.textContent = 'Estimación en bloques de disco · GiB = 1024³ bytes';
+  right.textContent = t('footer_units_note');
   foot.append(left, right);
 })();
 

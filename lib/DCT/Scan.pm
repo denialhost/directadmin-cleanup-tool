@@ -6,6 +6,7 @@ use Digest::SHA qw(sha256_hex);
 use Cwd ();
 use DCT qw();
 use DCT::Error;
+use DCT::I18N qw(t);
 use DCT::Path;
 use DCT::Quota;
 use Fcntl ();
@@ -62,11 +63,11 @@ sub make_item {
   my $recoverable = ($st->[3] // 0) == 1 ? DCT::Path::allocated($st) : 0;
   if (($st->[3] // 0) != 1) {
     $risk    = 'protected';
-    $reason  = 'Tiene enlaces duros: no se puede atribuir un ahorro a este archivo.';
+    $reason  = t('reason_hardlinks');
   }
   if (($st->[4] // -1) != $account->{uid}) {
     $risk   = 'protected';
-    $reason = 'El archivo pertenece a otro usuario.';
+    $reason = t('reason_other_owner');
   }
   my $name = (split m{/}, $relative)[-1];
   return {
