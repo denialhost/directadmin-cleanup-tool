@@ -4,7 +4,7 @@
 const DCT_I18N = (window.DCT_CFG && window.DCT_CFG.messages) || {};
 const DCT_LANG = (window.DCT_CFG && window.DCT_CFG.lang) || 'en';
 const DCT_LOCALE = (window.DCT_CFG && window.DCT_CFG.locale) || (DCT_LANG === 'es' ? 'es-CL' : 'en-US');
-const DCT_VERSION = (window.DCT_CFG && window.DCT_CFG.version) || "0.3.0";
+const DCT_VERSION = (window.DCT_CFG && window.DCT_CFG.version) || "0.3.1";
 function t(key, vars){
   let s = Object.prototype.hasOwnProperty.call(DCT_I18N, key) ? DCT_I18N[key] : key;
   if (vars) for (const k of Object.keys(vars)) s = s.replace(new RegExp('\\{'+k+'\\}','g'), String(vars[k]));
@@ -155,12 +155,12 @@ function groupFailures(failures = []) {
 }
 
 function resultSummary({deleted=0, bytes=0, failed=0, mail=false, demo=false, interrupted=false}) {
-  const single = mail ? 'correo' : 'elemento', plural = mail ? 'correos' : 'elementos';
+  const single = mail ? t('unit_mail') : t('unit_item'), plural = mail ? t('unit_mails') : t('unit_items');
   const prefix = demo ? t('sim_prefix') : '';
   if (interrupted) return t('result_interrupted',{prefix, deleted});
   const word = deleted === 1 ? single + ' ' + t('word_deleted_one') : plural + ' ' + t('word_deleted_many');
   const result = deleted ? t('result_deleted',{deleted, word, bytes:formatBytes(bytes)}) : t('result_none',{single});
-  return `${prefix}${result}${failed ? ` ${failed} pendientes. Vuelve a analizar.` : ''}`;
+  return `${prefix}${result}${failed ? ' ' + t('pending_rescan',{n:failed}) : ''}`;
 }
 
 function renderDetails(container, messages = [], failures = []) {
@@ -173,7 +173,7 @@ function renderDetails(container, messages = [], failures = []) {
   const details = doc.createElement('details');
   details.className = 'result-details';
   const summary = doc.createElement('summary');
-  summary.textContent = failures.length ? `Ver detalles · ${failures.length} pendientes` : `Ver avisos · ${notes.length}`;
+  summary.textContent = failures.length ? t('view_details',{n:failures.length}) : t('view_warnings',{n:notes.length});
   const content = doc.createElement('div');
   content.className = 'result-details-content';
   for (const text of notes.slice(0, 5)) {
@@ -252,14 +252,14 @@ function setupMailCleanup(host) {
     $('mail-accounts').replaceChildren();const shown=shownAccounts();
     for(const account of shown){
       const label=el('label','mail-account'),checkbox=el('input');checkbox.type='checkbox';checkbox.checked=state.selected.has(account.address);checkbox.disabled=state.busy||state.loading;checkbox.setAttribute('aria-label',t('select_mail',{address:account.address}));
-      const info=el('span','mail-account-info');info.append(el('strong','',account.address));if(account.main)info.append(el('small','','Cuenta principal'));
+      const info=el('span','mail-account-info');info.append(el('strong','',account.address));if(account.main)info.append(el('small','',t('group_main_account')));
       label.append(checkbox,el('span','mail-account-icon','✉'),info);checkbox.addEventListener('change',()=>{checkbox.checked?state.selected.add(account.address):state.selected.delete(account.address);invalidate();renderAccounts();controls();});$('mail-accounts').append(label);
     }
-    if(!shown.length)$('mail-accounts').append(el('p','mail-help',state.loading?t('mail_loading'):'No hay cuentas que coincidan.'));
+    if(!shown.length)$('mail-accounts').append(el('p','mail-help',state.loading?t('mail_loading'):t('no_matching_accounts')));
     const ids=new Set(shown.map(a=>a.address)),hidden=[...state.selected].filter(a=>!ids.has(a)).length;
     $('mail-account-count').textContent=t('mail_accounts_selected',{n:state.selected.size,total:state.accounts.length})+(hidden?t('mail_outside_filter',{n:hidden}):'');
     const all=shown.length>0&&shown.every(a=>state.selected.has(a.address));
-    $('mail-select-visible').textContent=all?'Desmarcar cuentas visibles':t('mail_select_vis');
+    $('mail-select-visible').textContent=all?t('deselect_visible'):t('mail_select_vis');
     $('mail-select-visible').disabled=state.busy||state.loading||!shown.length;
   }
   function controls(){
@@ -273,7 +273,7 @@ function setupMailCleanup(host) {
   }
   async function loadAccounts(){
     if(host.isBusy()&&!state.loading)return;
-    const ticket=host.activity.begin({title:'Preparando tus correos',message:t('mail_wait_accounts')});
+    const ticket=host.activity.begin({title:t('preparing_mail'),message:t('mail_wait_accounts')});
     state.loading=true;invalidate();renderAccounts();controls();
     try{const data=await host.request('mail_accounts');state.accounts=data.accounts;const allowed=new Set(data.accounts.map(a=>a.address));state.selected=new Set([...state.selected].filter(a=>allowed.has(a)));}
     catch(err){notice(err.message,true);}
@@ -281,13 +281,13 @@ function setupMailCleanup(host) {
   }
   function renderPreview(){
     const result=state.preview;$('mail-preview-empty').hidden=true;$('mail-preview-result').hidden=false;
-    $('mail-preview-caption').textContent=`${result.partial?'Vista previa parcial':'Vista previa'} · anteriores al ${cutoffLabel(result.cutoff)} · ${result.scope==='all'?t('all_folders_label'):t('scope_spam_trash')}.`;
+    $('mail-preview-caption').textContent=t('mail_preview_caption',{kind:result.partial?t('mail_preview_partial'):t('mail_preview_full'),label:cutoffLabel(result.cutoff),scope:result.scope==='all'?t('all_folders_label'):t('scope_spam_trash')});
     $('mail-message-total').textContent=result.messages.toLocaleString(DCT_LOCALE);$('mail-estimate').textContent=formatBytes(result.estimated_bytes);
     const pct=percent(result.estimated_bytes,result.quota?.limit_bytes);
     $('mail-estimate-percent').textContent=pct==null?t('quota_pct_na'):t('mail_quota_est',{pct:formatPercent(pct)});
     $('mail-preview-accounts').replaceChildren();
     for(const account of result.accounts){
-      const detail=el('details','mail-account-result'),summary=el('summary');summary.append(el('strong','',account.address),el('span','',`${account.messages} correos · ${formatBytes(account.estimated_bytes)}`));detail.append(summary);
+      const detail=el('details','mail-account-result'),summary=el('summary');summary.append(el('strong','',account.address),el('span','',t('mail_account_line',{n:account.messages,bytes:formatBytes(account.estimated_bytes)})));detail.append(summary);
       const folders=el('div','mail-folder-list');
       for(const folder of account.folders){const row=el('div','breakdown-row');row.title=folder.name;row.append(el('span','',folderLabel(folder.name)),el('span','',`${folder.messages} · ${formatBytes(folder.bytes)}`));folders.append(row);}
       if(!account.messages)folders.append(el('p','mail-help',t('mail_none_found')));
@@ -311,7 +311,7 @@ function setupMailCleanup(host) {
     $('mail-confirm-summary').textContent=t('mail_confirm_summary',{n:result.messages,label:cutoffLabel(result.cutoff),scope:result.scope==='all'?t('all_folders_label'):t('scope_spam_trash')});
     $('mail-confirm-list').replaceChildren();
     for(const account of result.accounts.filter(a=>a.messages)){
-      const row=el('div','confirm-item');row.append(el('span','',`${account.address} · ${account.messages} correos · ${account.folders.map(f=>folderLabel(f.name)).join(', ')}`),el('strong','',formatBytes(account.estimated_bytes)));$('mail-confirm-list').append(row);
+      const row=el('div','confirm-item');row.append(el('span','',t('mail_confirm_account_line',{address:account.address,n:account.messages,folders:account.folders.map(f=>folderLabel(f.name)).join(', ')})),el('strong','',formatBytes(account.estimated_bytes)));$('mail-confirm-list').append(row);
     }
     $('mail-irreversible-ack').checked=false;$('mail-all-ack').checked=false;$('mail-all-ack-row').hidden=result.scope!=='all';$('mail-confirm-word').value='';validateConfirm();$('mail-confirmation').showModal();$('mail-irreversible-ack').focus();
   }
@@ -456,7 +456,7 @@ function renderStorage(){
   $('storage-bar').setAttribute('aria-label',descriptions.join('. ')||t('storage_checking'));
   $('storage-bar').setAttribute('aria-busy',String(state.storage.status==='loading'));
   $('storage-refresh').disabled=state.storage.status==='loading';
-  $('usage-caption').textContent=state.quota.used_bytes==null?'Uso no disponible':state.quota.limit_bytes?t('used_currently',{pct:formatPercent(percent(state.quota.used_bytes,state.quota.limit_bytes))}):'Uso actual';
+  $('usage-caption').textContent=state.quota.used_bytes==null?t('usage_unavailable'):state.quota.limit_bytes?t('used_currently',{pct:formatPercent(percent(state.quota.used_bytes,state.quota.limit_bytes))}):'Uso actual';
   $('storage-note').textContent=state.storage.status==='loading'?t('storage_note_loading2'):report.inconsistent?
     t('storage_mismatch'):!report.known?
     t('storage_unavailable'):
@@ -524,31 +524,31 @@ function updateSelectAll(){
   $('select-all').disabled=state.busy||!eligible.length;
 }
 function renderSelection(){
-  const t=totals(state.items,state.selected,state.quota);
-  $('selected-size').textContent=formatBytes(t.bytes);$('selected-quota-percent').textContent=formatPercent(t.quotaPercent);$('selected-used-percent').textContent=formatPercent(t.usedPercent);
-  $('projected-free').textContent=formatBytes(t.projectedFree);
-  $('selected-count').textContent=t.picked.length?t('elements_selected',{n:t.picked.length}):t('plan_none');
-  const shownIds=new Set(visible().flatMap(row=>row.members.map(i=>i.id)));const hidden=t.picked.filter(i=>!shownIds.has(i.id)).length;
+  const tot=totals(state.items,state.selected,state.quota);
+  $('selected-size').textContent=formatBytes(tot.bytes);$('selected-quota-percent').textContent=formatPercent(tot.quotaPercent);$('selected-used-percent').textContent=formatPercent(tot.usedPercent);
+  $('projected-free').textContent=formatBytes(tot.projectedFree);
+  $('selected-count').textContent=tot.picked.length?t('elements_selected',{n:tot.picked.length}):t('plan_none');
+  const shownIds=new Set(visible().flatMap(row=>row.members.map(i=>i.id)));const hidden=tot.picked.filter(i=>!shownIds.has(i.id)).length;
   $('hidden-selected').textContent=hidden?`${hidden} fuera del filtro actual`:'';
-  $('review').disabled=state.busy||!t.picked.length;
-  $('clear-selection').disabled=state.busy||!t.picked.length;
+  $('review').disabled=state.busy||!tot.picked.length;
+  $('clear-selection').disabled=state.busy||!tot.picked.length;
   $('select-spam').disabled=state.busy||!spamItems().length;
   $('empty-spam').disabled=state.busy||!spamItems().length;
   $('selection-breakdown').replaceChildren();
   for(const [key,label] of Object.entries(categories)){
     if(key==='all')continue;
-    const bytes=t.picked.filter(i=>i.category===key).reduce((n,i)=>n+i.reclaimable_bytes,0);
+    const bytes=tot.picked.filter(i=>i.category===key).reduce((n,i)=>n+i.reclaimable_bytes,0);
     const row=node('div','breakdown-row');row.append(node('span','',label),node('strong','',formatBytes(bytes)));$('selection-breakdown').append(row);
   }
   const limit=state.quota.limit_bytes;
   const used=state.quota.used_bytes;
   const current=limit>0 && used!=null ? Math.min(100,Math.max(0,used/limit*100)) : 0;
-  const projected=limit>0&&t.projectedUsed!=null ? Math.min(100,Math.max(0,t.projectedUsed/limit*100)) : 0;
+  const projected=limit>0&&tot.projectedUsed!=null ? Math.min(100,Math.max(0,tot.projectedUsed/limit*100)) : 0;
   // Over-quota usage must be removed before the bar can show newly free quota.
   $('bar-used').style.width=`${projected}%`;$('bar-selected').style.width=`${Math.max(0,current-projected)}%`;
-  $('usage-bar').setAttribute('aria-label',t('usage_bar_aria',{used:formatBytes(used),selected:formatBytes(t.bytes),free:formatBytes(t.projectedFree)}));
-  $('projected-label').textContent=t.picked.length&&limit?t('projected_free_est',{pct:formatPercent(percent(t.projectedFree,limit))}):t('projected_pick');
-  $('usage-projection').hidden=!t.picked.length;
+  $('usage-bar').setAttribute('aria-label',t('usage_bar_aria',{used:formatBytes(used),selected:formatBytes(tot.bytes),free:formatBytes(tot.projectedFree)}));
+  $('projected-label').textContent=tot.picked.length&&limit?t('projected_free_est',{pct:formatPercent(percent(tot.projectedFree,limit))}):t('projected_pick');
+  $('usage-projection').hidden=!tot.picked.length;
   renderStorage();
 }
 function render(){renderQuota();renderTabs();renderTable();renderSelection();}
@@ -556,18 +556,18 @@ function busy(value){state.busy=value;document.body.classList.toggle('loading',v
 async function scan(){
   if(state.busy)return;
   const ticket=activity.begin({title:t('activity_title_default'),message:t('activity_preparing')});
-  try{state.scanStop=false;busy(true);}catch(err){activity.end(ticket);message('Error interno de la interfaz: '+(err&&err.message||err),true);return;}
+  try{state.scanStop=false;busy(true);}catch(err){activity.end(ticket);message(t('ui_internal_error',{error:(err&&err.message||err)}),true);return;}
   $('notice').hidden=true;$('activity-stop').hidden=false;$('activity-stop').disabled=false;$('activity-stop').textContent=t('pause_scan');
   try{
     if(!state.scanJob){
       const data=await batchRequest('scan_start',{});state.scanJob=data.scan;state.analysisToken=null;state.items=[];state.selected.clear();state.quota=data.quota;
-      $('account-name').textContent=data.scan.account.username;$('analysis-account').textContent='Cuenta analizada: '+data.scan.account.username;render();
+      $('account-name').textContent=data.scan.account.username;$('analysis-account').textContent=t('analyzed_account',{user:data.scan.account.username});render();
     }
     while(!state.scanJob.done&&!state.scanStop){
       const p=state.scanJob;
-      activity.update(ticket,{title:p.phase==='files'?'Revisando archivos':'Revisando correo',message:p.phase==='files'?
+      activity.update(ticket,{title:p.phase==='files'?t('reviewing_files'):t('reviewing_mail'),message:p.phase==='files'?
         t('scan_progress_cont',{files:p.files_visited.toLocaleString(DCT_LOCALE),dirs:p.directories.toLocaleString(DCT_LOCALE)}):
-        `${p.mail_accounts_done} de ${p.mail_accounts_total} cuentas consultadas · ${p.mail_visited.toLocaleString(DCT_LOCALE)} registros de correo revisados.`});
+        t('mail_accounts_progress',{done:p.mail_accounts_done,total:p.mail_accounts_total,visited:p.mail_visited.toLocaleString(DCT_LOCALE)})});
       const data=await batchRequest('scan_step',{token:p.token});state.scanJob=data.scan;
     }
     if(state.scanStop){message(t('scan_paused'));return;}
@@ -577,17 +577,17 @@ async function scan(){
       const data=await batchRequest('scan_results',{token:state.scanJob.token,offset});items.push(...data.items);if(data.quota)state.quota=data.quota;offset=data.next_offset;
     }while(offset!==null);
     const p=state.scanJob;state.items=items;state.analysisToken=p.token;state.scannedAt=p.created;state.storageStale=true;state.page=0;state.scanJob=null;
-    $('scan-meta').textContent=`${p.partial?t('scan_partial'):t('scan_complete')} · ${new Date(p.created*1000).toLocaleString(DCT_LOCALE)} · ${p.visited.toLocaleString(DCT_LOCALE)} entradas revisadas · archivos y correo`;
+    $('scan-meta').textContent=t('scan_meta_done',{status:p.partial?t('scan_partial'):t('scan_complete'),when:new Date(p.created*1000).toLocaleString(DCT_LOCALE),visited:p.visited.toLocaleString(DCT_LOCALE)});
     warnings([...p.warnings,...(state.quota.error?[state.quota.error]:[])]);
   }catch(err){if(/venció|ya no está disponible/.test(err.message))state.scanJob=null;message(err.message,true);if(!state.scannedAt)$('account-name').textContent=t('account_pending');}
-  finally{$('activity-stop').hidden=true;$('scan').textContent=state.scanJob?t('continue_scan'):'Volver a analizar';busy(false);activity.end(ticket);}
+  finally{$('activity-stop').hidden=true;$('scan').textContent=state.scanJob?t('continue_scan'):t('rescan');busy(false);activity.end(ticket);}
 }
 function review(){
-  const t=totals(state.items,state.selected,state.quota);if(!t.picked.length)return;
-  $('confirm-summary').textContent=t('confirm_summary',{count:t.picked.length, bytes:formatBytes(t.bytes), pct:formatPercent(t.quotaPercent)});
+  const tot=totals(state.items,state.selected,state.quota);if(!tot.picked.length)return;
+  $('confirm-summary').textContent=t('confirm_summary',{count:tot.picked.length, bytes:formatBytes(tot.bytes), pct:formatPercent(tot.quotaPercent)});
   $('confirm-list').replaceChildren();
-  for(const item of candidateRows(t.picked)){const row=node('div','confirm-item');row.append(node('span','',item.grouped?`${item.name} · ${memberCount(item)} · ${item.path}`:item.path),node('strong','',formatBytes(item.reclaimable_bytes)));$('confirm-list').append(row);}
-  $('backup-ack-row').hidden=!t.picked.some(i=>i.category==='backups');$('backup-ack').checked=false;$('confirm-word').value='';validateConfirm();$('confirmation').showModal();$('confirm-word').focus();
+  for(const item of candidateRows(tot.picked)){const row=node('div','confirm-item');row.append(node('span','',item.grouped?`${item.name} · ${memberCount(item)} · ${item.path}`:item.path),node('strong','',formatBytes(item.reclaimable_bytes)));$('confirm-list').append(row);}
+  $('backup-ack-row').hidden=!tot.picked.some(i=>i.category==='backups');$('backup-ack').checked=false;$('confirm-word').value='';validateConfirm();$('confirmation').showModal();$('confirm-word').focus();
 }
 function validateConfirm(){ $('confirm-delete').disabled=state.busy||$('confirm-word').value!==confirmDeleteWord()||(!$('backup-ack-row').hidden&&!$('backup-ack').checked); }
 async function performDelete(event){

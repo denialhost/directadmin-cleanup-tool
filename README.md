@@ -1,6 +1,6 @@
 # DCT · DirectAdmin Cleanup Tool
 
-**DCT** is a DirectAdmin plugin (v0.3.0) for the **Evolution** skin. End users review cleanup candidates inside their own home directory. Admin (root) can work account by account, check for GitHub releases, and apply updates with SHA-256 verification. DCT does **not** clean system paths outside customer homes.
+**DCT** is a DirectAdmin plugin (v0.3.1) for the **Evolution** skin. End users review cleanup candidates inside their own home directory. Admin (root) can work account by account, check for GitHub releases, and apply updates with SHA-256 verification. DCT does **not** clean system paths outside customer homes.
 
 It shows quota, used/free space, and candidates (name, path, on-disk size, last modified). Selecting items shows an **estimated** reclaim amount. After deletion, DCT refreshes quota; it does not treat that estimate as a verified reclaim.
 
@@ -19,7 +19,7 @@ Detection lives in one helper (`lib/DCT/I18N.pm`):
 
 Menu hooks use DirectAdmin’s `|*if LANGUAGE="es"|…|*endif|` so **Limpieza de espacio** / **Space cleanup** match the panel language. Confirmation words follow the UI language (`DELETE` / `DELETE MAIL` in English, `ELIMINAR` / `ELIMINAR CORREOS` in Spanish); the server accepts both.
 
-Footer: `DCT v0.3.0 · DenialHost` (link to [denialhost.com](https://denialhost.com)).
+Footer: `DCT v0.3.1 · DenialHost` (link to [denialhost.com](https://denialhost.com)).
 
 ## Features
 
@@ -59,20 +59,20 @@ Demo screenshots with **fictional** data (domains like `ejemplo.cl`). They are n
 
 Repository: [denialhost/directadmin-cleanup-tool](https://github.com/denialhost/directadmin-cleanup-tool). Packages: [Releases](https://github.com/denialhost/directadmin-cleanup-tool/releases).
 
-As **root** (after `v0.3.0` is published):
+As **root** (after `v0.3.1` is published):
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://github.com/denialhost/directadmin-cleanup-tool/releases/download/v0.3.0/install-dct.sh -o /root/install-dct.sh && bash /root/install-dct.sh 0.3.0
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/denialhost/directadmin-cleanup-tool/releases/download/v0.3.1/install-dct.sh -o /root/install-dct.sh && bash /root/install-dct.sh 0.3.1
 ```
 
-The installer downloads `dct-0.3.0.tar.gz` and `SHA256SUMS`, verifies SHA-256, installs into `/usr/local/directadmin/plugins/dct`, and sets ownership to `diradmin:diradmin`. If a previous version exists, it keeps a temporary backup and restores it if install fails. Re-run with a newer version number to upgrade. There is no background auto-update.
+The installer downloads `dct-0.3.1.tar.gz` and `SHA256SUMS`, verifies SHA-256, installs into `/usr/local/directadmin/plugins/dct`, and sets ownership to `diradmin:diradmin`. If a previous version exists, it keeps a temporary backup and restores it if install fails. Re-run with a newer version number to upgrade. There is no background auto-update.
 
 After install, users see **Space cleanup** / **Limpieza de espacio** in the menu. Admins use the admin plugin entry to list accounts and open **Updates** / **Actualizaciones**.
 
 ### Manual / Plugin Manager
 
 ```bash
-tar -xzf dct-0.3.0.tar.gz
+tar -xzf dct-0.3.1.tar.gz
 cd dct
 bash scripts/install.sh
 ```
@@ -92,7 +92,7 @@ The panel downloads `install-dct.sh` and `SHA256SUMS`, verifies the hash, runs t
 ### From the command line
 
 ```bash
-bash /root/install-dct.sh 0.3.0
+bash /root/install-dct.sh 0.3.1
 ```
 
 Use the published version you want.
@@ -159,7 +159,7 @@ Each `.raw` response should start with `HTTP/1.1 …` and a blank line before th
 ## Publishing a release (maintainers)
 
 1. Bump `VERSION`, `plugin.conf`, `lib/DCT.pm`, footers, and this README.
-2. Create a GitHub release tagged `v` + version (for example `v0.3.0`) on the reviewed commit.
+2. Create a GitHub release tagged `v` + version (for example `v0.3.1`) on the reviewed commit.
 3. The release workflow validates the tree and attaches `dct-VERSION.tar.gz`, `install-dct.sh`, `VERSION`, and `SHA256SUMS` (LF line endings).
 
 ## License

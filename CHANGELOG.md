@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 — 2026-12-15
+
+### Fixed
+- Hard-coded Spanish left in `assets/app.bundle.js` with `LANGUAGE=en` (primary account label, “Account analyzed”, “Reviewing files/mail”, plus related mail/scan progress copy).
+- `const t = totals(...)` shadowed the i18n `t()` helper in the plan and confirm flows.
+
+### Changed
+- Plugin version 0.3.1; footer `DCT v0.3.1 · DenialHost`.
+
 ## 0.3.0 — 2026-12-15
 
 ### Added
