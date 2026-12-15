@@ -5,7 +5,7 @@
 const DCT_I18N = (window.DCT_CFG && window.DCT_CFG.messages) || {};
 const DCT_LANG = (window.DCT_CFG && window.DCT_CFG.lang) || 'en';
 const DCT_LOCALE = (window.DCT_CFG && window.DCT_CFG.locale) || (DCT_LANG === 'es' ? 'es-CL' : 'en-US');
-const DCT_VERSION = (window.DCT_CFG && window.DCT_CFG.version) || "0.3.1";
+const DCT_VERSION = (window.DCT_CFG && window.DCT_CFG.version) || "0.3.2";
 function t(key, vars){
   let s = Object.prototype.hasOwnProperty.call(DCT_I18N, key) ? DCT_I18N[key] : key;
   if (vars) for (const k of Object.keys(vars)) s = s.replace(new RegExp('\\{'+k+'\\}','g'), String(vars[k]));
@@ -42,7 +42,7 @@ async function request(action, body, user){
     body: body ? dctForm(body) : undefined
   }, 90000);
   let data; try { data = await response.json(); } catch { throw new Error(t('session_invalid')); }
-  if (!response.ok || data.error) throw new Error(data.error || 'Error');
+  if (!response.ok || data.error) throw new Error(data.error || t('error'));
   return data;
 }
 function formatBytes(value){

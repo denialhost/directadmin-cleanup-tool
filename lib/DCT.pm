@@ -3,12 +3,12 @@ use strict;
 use warnings;
 use Exporter qw(import);
 
-our $VERSION = '0.3.1';
+our $VERSION = '0.3.2';
 our @EXPORT_OK = qw(VERSION DAY MAX_ITEMS MAX_VISITED SCAN_SECONDS MAX_DELETE
   STEP_SECONDS STEP_ENTRIES MAX_RESULTS PAGE_SIZE BATCH_TTL
   EXCLUDED BACKUP_DIRS ARCHIVE ROTATED MAILBOXES);
 
-use constant VERSION      => '0.3.1';
+use constant VERSION      => '0.3.2';
 use constant DAY          => 86400;
 use constant MAX_ITEMS    => 5000;
 use constant MAX_VISITED  => 150_000;

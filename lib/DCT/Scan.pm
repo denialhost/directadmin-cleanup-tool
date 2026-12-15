@@ -26,23 +26,23 @@ sub classify {
   $age = 0 if $age < 0;
 
   if ($parts[0] eq '.trash') {
-    return ('trash', 'review', 'Archivo en la papelera del administrador de archivos.');
+    return ('trash', 'review', t('reason_file_trash'));
   }
   if ($name =~ $DCT::ARCHIVE
     && (grep { $DCT::BACKUP_DIRS{ lc $_ } } @parts[ 0 .. $#parts - 1 ]
       || (@parts == 1 && index($name, 'backup-') == 0)))
   {
     return ('backups', 'review',
-      'Respaldo: confirma que tienes una copia vigente antes de eliminarlo.');
+      t('reason_backup_ack'));
   }
   if ($name =~ $DCT::ROTATED
     || ($parts[0] eq 'logs' && $name =~ /\.(?:gz|bz2|xz)$/i))
   {
     if ($age >= 7) {
       return ('logs', 'candidate',
-        'Registro rotado sin modificaciones durante al menos 7 días.');
+        t('reason_rotated_log'));
     }
-    return ('logs', 'protected', 'Registro reciente; se conserva durante al menos 7 días.');
+    return ('logs', 'protected', t('reason_recent_log'));
   }
   my $lname = lc $name;
   if ($lname eq 'error_log'
@@ -52,7 +52,7 @@ sub classify {
     || $lname =~ /\.log$/)
   {
     return ('logs', 'protected',
-      'Puede ser un registro activo. Requiere rotación antes de limpiarlo.');
+      t('reason_active_log_rotate'));
   }
   return;
 }
@@ -112,8 +112,8 @@ sub retain_backups {
         $item->{selectable} = JSON_false();
         $item->{reason}     =
             $partial
-          ? 'Análisis incompleto: no se pudo comprobar la retención de respaldos.'
-          : 'Se conservan los respaldos del conjunto más reciente (ventana de 48 horas).';
+          ? t('reason_backup_retention_unknown')
+          : t('reason_backup_window');
       }
     }
   }
@@ -184,8 +184,8 @@ sub read_maildir_guid {
   my ($account, $relative) = @_;
   my $st;
   eval { $st = DCT::Path::safe_stat($account, "$relative/dovecot-uidlist"); 1 }
-    or DCT::Error->throw("Índice de correo inválido.");
-  DCT::Error->throw("Índice de correo inválido.")
+    or DCT::Error->throw(t('err_mail_index'));
+  DCT::Error->throw(t('err_mail_index'))
     unless DCT::Path::is_reg($st) && $st->[4] == $account->{uid};
 
   my ($fd, $name) = DCT::Path::open_parent($account, "$relative/dovecot-uidlist");
@@ -193,14 +193,14 @@ sub read_maildir_guid {
   my $O_CLOEXEC  = eval { Fcntl::O_CLOEXEC() }  // 524288;
   my $file_fd = DCT::Path::openat($fd, $name, Fcntl::O_RDONLY() | $O_NOFOLLOW | Fcntl::O_NONBLOCK() | $O_CLOEXEC, 0);
   DCT::Path::close_fd($fd);
-  DCT::Error->throw("Índice de correo inválido.") unless defined $file_fd;
-  open my $fh, '<&=', $file_fd or DCT::Error->throw("Índice de correo inválido.");
+  DCT::Error->throw(t('err_mail_index')) unless defined $file_fd;
+  open my $fh, '<&=', $file_fd or DCT::Error->throw(t('err_mail_index'));
   my $header = <$fh>;
   close $fh;
-  DCT::Error->throw("Índice de correo inválido.") unless defined $header;
+  DCT::Error->throw(t('err_mail_index')) unless defined $header;
   chomp $header;
   my @tok = split /\s+/, $header;
-  DCT::Error->throw("Solo se admite el formato Maildir v3.") unless @tok && $tok[0] eq '3';
+  DCT::Error->throw(t('err_maildir_v3_only')) unless @tok && $tok[0] eq '3';
   my ($guid) = map { substr($_, 1) } grep { index($_, 'G') == 0 } @tok;
   return unless defined $guid && $guid =~ /^[a-fA-F0-9]{32}$/;
   return lc $guid;
@@ -299,7 +299,7 @@ sub _walk {
   my $rp = eval { Cwd::realpath($abs) };
   return unless $rp && DCT::Path::under_home($self->{account}{home}, $rp);
 
-  opendir my $dh, $abs or do { $self->warn('Algunas rutas no pudieron leerse; el análisis no representa la cuenta completa.'); return; };
+  opendir my $dh, $abs or do { $self->warn(t('warn_paths_unreadable')); return; };
   my @names = readdir $dh;
   closedir $dh;
 
@@ -350,17 +350,17 @@ sub _scan_maildir_messages {
     Fcntl::O_RDONLY() | $O_NOFOLLOW | Fcntl::O_NONBLOCK() | $O_CLOEXEC, 0
   );
   DCT::Path::close_fd($fd);
-  DCT::Error->throw("Índice de correo inválido.") unless defined $file_fd;
-  open my $fh, '<&=', $file_fd or DCT::Error->throw("Índice de correo inválido.");
+  DCT::Error->throw(t('err_mail_index')) unless defined $file_fd;
+  open my $fh, '<&=', $file_fd or DCT::Error->throw(t('err_mail_index'));
   my $header = <$fh>;
-  DCT::Error->throw("Índice de correo inválido.") unless defined $header;
+  DCT::Error->throw(t('err_mail_index')) unless defined $header;
   chomp $header;
   my @tok = split /\s+/, $header;
-  DCT::Error->throw("Formato distinto de Maildir v3; revisa este buzón en el gestor de correo.")
+  DCT::Error->throw(t('err_maildir_not_v3'))
     unless @tok && $tok[0] eq '3';
   my ($file_guid) = map { substr($_, 1) } grep { index($_, 'G') == 0 } @tok;
   my ($validity)  = map { substr($_, 1) } grep { index($_, 'V') == 0 } @tok;
-  DCT::Error->throw("El índice y la carpeta de correo no coinciden.")
+  DCT::Error->throw(t('err_mail_index_folder_mismatch'))
     unless defined $file_guid && lc($file_guid) eq lc($guid) && defined $validity && $validity =~ /^\d+$/;
 
   my %mail_names;
@@ -368,7 +368,7 @@ sub _scan_maildir_messages {
     my $line = <$fh>;
     last unless defined $line;
     $self->{visited}++;
-    DCT::Error->throw("Entrada de índice demasiado larga.") if length($line) >= 65536;
+    DCT::Error->throw(t('err_mail_index_entry_long')) if length($line) >= 65536;
     chomp $line;
     my ($prefix, $sep, $stored) = $line =~ /^(.*?)(:)(.*)$/s;
     next unless defined $sep;
@@ -411,8 +411,8 @@ sub _mail_message {
     }
     my $reason =
         $category eq 'mail_date'
-      ? 'Mensaje anterior a la fecha elegida.'
-      : 'Mensaje en spam o papelera. Se elimina validando UID y huella, sin leer el contenido.';
+      ? t('reason_mail_before_cutoff')
+      : t('reason_mail_spam_trash');
     push @{ $self->{items} }, make_item(
       $self->{account}, $rel, $st, $category, 'review', $reason,
       account       => $address,
@@ -477,7 +477,7 @@ sub scan_mail {
       my $guid = eval { read_maildir_guid($self->{account}, $folder) };
       unless ($guid) {
         $self->{partial} = 1;
-        push @{ $self->{warnings} }, "$address · $short: formato o índice no disponible; carpeta omitida.";
+        push @{ $self->{warnings} }, t('warn_mail_folder_skipped', address => $address, folder => $short);
         next;
       }
       eval {
@@ -500,7 +500,7 @@ sub scan {
   $self->scan_mail;
   if ($self->{partial}) {
     retain_backups($self->{items}, 1);
-    my $msg = 'Resultados parciales: se alcanzó un límite o hubo rutas inaccesibles. No se ha analizado todo el espacio.';
+    my $msg = t('warn_scan_partial');
     push @{ $self->{warnings} }, $msg
       unless grep { $_ eq $msg } @{ $self->{warnings} };
   }

@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use DCT;
 use DCT::Error;
+use DCT::I18N qw(t);
 use DCT::Scan;
 use Digest::SHA qw(sha256_hex);
 use Fcntl qw(:flock O_RDWR O_CREAT O_RDONLY);
@@ -26,10 +27,10 @@ sub _ensure_dir {
   my ($self) = @_;
   my $dir = $self->{directory};
   if (!-d $dir) {
-    mkdir($dir, 0700) or DCT::Error->throw("No se pudo crear el almacenamiento temporal del análisis.");
+    mkdir($dir, 0700) or DCT::Error->throw(t('err_batch_tmpdir'));
   }
   my @st = lstat($dir);
-  DCT::Error->throw("El almacenamiento temporal del análisis no es seguro.")
+  DCT::Error->throw(t('err_batch_tmpdir_unsafe'))
     unless @st && -d _ && !-l $dir && $st[4] == $self->{account}{uid} && !($st[2] & 077);
   return $dir;
 }
@@ -37,12 +38,12 @@ sub _ensure_dir {
 sub _lock {
   my ($self) = @_;
   my $dir = $self->_ensure_dir;
-  open my $lf, '>>', "$dir/lock" or DCT::Error->throw("No se pudo bloquear el análisis.");
+  open my $lf, '>>', "$dir/lock" or DCT::Error->throw(t('err_batch_lock'));
   chmod 0600, "$dir/lock";
   my $deadline = time() + 4;
   while (1) {
     last if flock($lf, LOCK_EX | LOCK_NB);
-    DCT::Error->throw("El análisis ya está procesando otro lote. Reintenta en unos segundos.")
+    DCT::Error->throw(t('err_batch_busy'))
       if time() >= $deadline;
     select(undef, undef, undef, 0.05);
   }
@@ -77,22 +78,22 @@ sub _save_meta {
   my ($self, $meta) = @_;
   my $path = $self->_meta_path;
   my $tmp  = "$path.tmp";
-  open my $fh, '>', $tmp or DCT::Error->throw("No se pudo guardar el análisis.");
+  open my $fh, '>', $tmp or DCT::Error->throw(t('err_batch_save'));
   print {$fh} encode_json($meta);
   close $fh;
   chmod 0600, $tmp;
-  rename $tmp, $path or DCT::Error->throw("No se pudo guardar el análisis.");
+  rename $tmp, $path or DCT::Error->throw(t('err_batch_save'));
 }
 
 sub _check {
   my ($self, $token) = @_;
   my $meta = $self->{meta} // $self->_load_meta;
-  DCT::Error->throw("El análisis ya no está disponible. Vuelve a analizar.")
+  DCT::Error->throw(t('err_scan_gone'))
     unless defined $token && $token =~ /^[a-f0-9]{64}$/
     && defined $meta->{token} && $token eq $meta->{token};
-  DCT::Error->throw("El análisis pertenece a otra cuenta. Vuelve a analizar.")
+  DCT::Error->throw(t('err_scan_wrong_account'))
     unless ($meta->{account_key} // '') eq $self->_account_key;
-  DCT::Error->throw("El análisis venció. Vuelve a analizar.")
+  DCT::Error->throw(t('err_scan_expired'))
     if time() - ($meta->{created} // 0) > DCT::BATCH_TTL;
   $self->{meta} = $meta;
   return $meta;
@@ -153,7 +154,7 @@ sub start {
     # Ejecutar un escaneo completo acotado (presupuesto similar a scan clásico ampliado).
     my $scanner = DCT::Scan->new($self->{account}, max_items => DCT::MAX_RESULTS, seconds => 90);
     my $result  = $scanner->scan;
-    open my $fh, '>', $self->_items_path or DCT::Error->throw("No se pudo guardar el inventario.");
+    open my $fh, '>', $self->_items_path or DCT::Error->throw(t('err_batch_inventory_save'));
     chmod 0600, $self->_items_path;
     my $count = 0;
     for my $item (@{ $result->{items} }) {
@@ -203,12 +204,12 @@ sub results {
   my $out;
   eval {
     my $meta = $self->_check($token);
-    DCT::Error->throw("Completa el análisis antes de revisar los resultados.")
+    DCT::Error->throw(t('err_batch_complete_first'))
       unless ($meta->{phase} // '') eq 'done';
-    DCT::Error->throw("Página de resultados inválida.")
+    DCT::Error->throw(t('err_batch_page_invalid'))
       unless defined $offset && $offset =~ /^\d+$/ && $offset <= DCT::MAX_RESULTS;
     $offset = int($offset);
-    open my $fh, '<', $self->_items_path or DCT::Error->throw("Inventario no disponible.");
+    open my $fh, '<', $self->_items_path or DCT::Error->throw(t('err_batch_inventory_gone'));
     my @items;
     my $idx = 0;
     while (my $line = <$fh>) {
@@ -242,27 +243,27 @@ sub approved {
   my @items;
   eval {
     my $meta = $self->_check($token);
-    DCT::Error->throw("Completa el análisis antes de eliminar.")
+    DCT::Error->throw(t('err_batch_complete_before_delete'))
       unless ($meta->{phase} // '') eq 'done';
-    DCT::Error->throw("Selección inválida.")
+    DCT::Error->throw(t('err_batch_selection_invalid'))
       unless ref $requested eq 'ARRAY' && @$requested >= 1 && @$requested <= DCT::MAX_DELETE;
     my %want = map {
-      DCT::Error->throw("Selección inválida.") unless ref $_ eq 'HASH' && defined $_->{id};
+      DCT::Error->throw(t('err_batch_selection_invalid')) unless ref $_ eq 'HASH' && defined $_->{id};
       ($_->{id} => $_)
     } @$requested;
-    open my $fh, '<', $self->_items_path or DCT::Error->throw("Inventario no disponible.");
+    open my $fh, '<', $self->_items_path or DCT::Error->throw(t('err_batch_inventory_gone'));
     my %found;
     while (my $line = <$fh>) {
       my $item = eval { decode_json($line) };
       next unless ref $item eq 'HASH' && $want{ $item->{id} };
-      DCT::Error->throw("La selección no coincide con el análisis. Vuelve a analizar.")
+      DCT::Error->throw(t('err_batch_selection_mismatch'))
         unless DCT::Scan::same_item($want{ $item->{id} }, $item);
       DCT::Error->throw($item->{reason}) unless $item->{selectable};
       $found{ $item->{id} } = $item;
     }
     close $fh;
     for my $id (keys %want) {
-      DCT::Error->throw("La selección no coincide con el análisis. Vuelve a analizar.")
+      DCT::Error->throw(t('err_batch_selection_mismatch'))
         unless $found{$id};
       push @items, $found{$id};
     }

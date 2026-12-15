@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use Cwd qw(realpath);
 use DCT::Error;
+use DCT::I18N qw(t);
 use POSIX qw();
 
 my $USER_RE  = qr/^[a-z][a-z0-9_-]{0,31}$/;
@@ -20,18 +21,18 @@ sub remote_user {
 
 sub from_username {
   my ($class, $username) = @_;
-  DCT::Error->throw("Cuenta no válida.")
+  DCT::Error->throw(t('err_account_invalid'))
     unless defined $username && $username =~ $USER_RE;
   my @pw = getpwnam($username);
-  DCT::Error->throw("La cuenta indicada no existe en este servidor.") unless @pw;
+  DCT::Error->throw(t('err_account_missing')) unless @pw;
   my ($uid, $gid, $home) = @pw[2, 3, 7];
-  DCT::Error->throw("El directorio de la cuenta no es válido.")
+  DCT::Error->throw(t('err_account_home_invalid'))
     unless defined $home && length $home && $home ne '/';
   my $real = realpath($home);
-  DCT::Error->throw("El directorio de la cuenta no es válido.")
+  DCT::Error->throw(t('err_account_home_invalid'))
     unless defined $real && $real ne '/' && -d $real;
   my @st = lstat($real);
-  DCT::Error->throw("El directorio de la cuenta no es válido.")
+  DCT::Error->throw(t('err_account_home_invalid'))
     unless @st && -d _ && !-l $real && $st[4] == $uid;
   return bless {
     username => $username,
@@ -44,13 +45,13 @@ sub from_username {
 sub current {
   my ($class) = @_;
   my $euid = $>;
-  DCT::Error->throw("El plugin debe ejecutarse con el usuario de la cuenta, sin privilegios root.")
+  DCT::Error->throw(t('err_plugin_not_root'))
     if $euid == 0;
   my @pw = getpwuid($euid);
-  DCT::Error->throw("No se pudo identificar una cuenta válida.") unless @pw;
+  DCT::Error->throw(t('err_account_identify')) unless @pw;
   my $remote = remote_user();
   if (length $remote && $remote ne $pw[0]) {
-    DCT::Error->throw("La sesión y el usuario del proceso no coinciden.");
+    DCT::Error->throw(t('err_session_user_mismatch'));
   }
   return $class->from_username($pw[0]);
 }
@@ -60,17 +61,17 @@ sub resolve {
   my $via    = $opts{via} // 'user';
   my $target = $opts{target};
   if (defined $target && length $target) {
-    DCT::Error->throw("Solo el nivel admin o reseller puede operar sobre otra cuenta.")
+    DCT::Error->throw(t('err_admin_reseller_only'))
       unless $via eq 'admin' || $via eq 'reseller';
     my $account = $class->from_username($target);
     if ($via eq 'reseller') {
       assert_reseller_owns(remote_user(), $account->{username});
       DCT::Error->throw(
-        "El nivel reseller solo puede listar cuentas. Entra como el usuario o usa el panel admin (root) para analizar y borrar."
+        t('err_reseller_list_only')
       ) unless $> == 0;
     }
     else {
-      DCT::Error->throw("Solo root puede operar sobre otra cuenta.") unless $> == 0;
+      DCT::Error->throw(t('err_root_other_account')) unless $> == 0;
     }
     return $account;
   }
@@ -88,7 +89,7 @@ sub drop_privileges {
   $( = $self->{gid};
   $> = $self->{uid};
   $< = $self->{uid};
-  DCT::Error->throw("No se pudo impersonar la cuenta seleccionada.")
+  DCT::Error->throw(t('err_impersonate_failed'))
     unless $> == $self->{uid};
   return 1;
 }
@@ -182,7 +183,7 @@ sub assert_reseller_owns {
   }
   my $conf = read_user_conf($target);
   return 1 if ($conf->{creator} // '') eq $reseller;
-  DCT::Error->throw("La cuenta indicada no pertenece a este reseller.");
+  DCT::Error->throw(t('err_account_not_reseller'));
 }
 
 sub list_accounts_for {
