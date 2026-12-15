@@ -6,13 +6,22 @@ use DCT;
 use DCT::Account;
 use DCT::Audit;
 use DCT::Error;
+use DCT::I18N qw(t);
 use DCT::Path;
 use DCT::Quota;
 use DCT::Scan;
 
+sub _confirm_ok {
+  my ($confirm) = @_;
+  return 0 unless defined $confirm;
+  return 1 if $confirm eq 'DELETE' || $confirm eq 'ELIMINAR';
+  return 1 if $confirm eq t('confirm_delete_word');
+  return 0;
+}
+
 sub delete_selected {
   my (%opts) = @_;
-  my $account     = $opts{account} or DCT::Error->throw("Cuenta requerida.");
+  my $account     = $opts{account} or DCT::Error->throw(t('err_account_required'));
   my $requested   = $opts{items};
   my $confirm     = $opts{confirm};
   my $backups_ack = $opts{backups_ack};
@@ -21,17 +30,16 @@ sub delete_selected {
   my $via         = $opts{via} // 'user';
   my $inventory   = $opts{inventory};  # optional prebuilt
 
-  DCT::Error->throw("Escribe ELIMINAR para confirmar el borrado permanente.")
-    unless defined $confirm && $confirm eq 'ELIMINAR';
-  DCT::Error->throw("Selecciona entre 1 y " . DCT::MAX_DELETE . " elementos por operación.")
+  DCT::Error->throw(t('err_confirm_delete')) unless _confirm_ok($confirm);
+  DCT::Error->throw(t('err_selection_range', max => DCT::MAX_DELETE))
     unless ref $requested eq 'ARRAY' && @$requested >= 1 && @$requested <= DCT::MAX_DELETE;
   for my $item (@$requested) {
-    DCT::Error->throw("Selección inválida.")
+    DCT::Error->throw(t('err_selection_invalid'))
       unless ref $item eq 'HASH' && defined $item->{id} && !ref $item->{id};
   }
   my %ids;
   for my $item (@$requested) {
-    DCT::Error->throw("La selección contiene elementos duplicados.") if $ids{ $item->{id} }++;
+    DCT::Error->throw(t('err_selection_dup')) if $ids{ $item->{id} }++;
   }
 
   $actor //= ($via eq 'admin' || $via eq 'reseller') ? "$via:" . (DCT::Account::remote_user() || 'unknown')
@@ -45,14 +53,14 @@ sub delete_selected {
   for my $req (@$requested) {
     my $item = $current{ $req->{id} };
     eval {
-      DCT::Error->throw("El elemento cambió o ya no está disponible. Vuelve a analizar.")
+      DCT::Error->throw(t('err_item_changed'))
         unless $item && DCT::Scan::same_item($req, $item);
       DCT::Error->throw($item->{reason}) unless $item->{selectable};
       if (($item->{category} // '') eq 'backups' && !$backups_ack) {
-        DCT::Error->throw("Debes confirmar que revisaste los respaldos seleccionados.");
+        DCT::Error->throw(t('err_backup_ack'));
       }
       if (($item->{category} // '') eq 'mail_date') {
-        DCT::Error->throw("El mensaje no cumple el límite de fecha confirmado.")
+        DCT::Error->throw(t('err_mail_cutoff'))
           if !defined $mail_cutoff || ($item->{modified_at} // 0) >= $mail_cutoff;
       }
       # Archivos y correo: unlink seguro con huella (sin UAPI; DA no tiene expunge GUID).

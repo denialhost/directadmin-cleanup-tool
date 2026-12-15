@@ -4,6 +4,7 @@ use strict;
 use warnings;
 use DCT;
 use DCT::Error;
+use DCT::I18N qw(t);
 use Digest::SHA;
 use Fcntl qw(O_CREAT O_EXCL O_WRONLY);
 use File::Path qw(remove_tree);
@@ -28,7 +29,7 @@ sub parse_version {
   my $text = defined $value ? "$value" : '';
   $text =~ s/^\s+|\s+$//g;
   $text =~ s/^v//;
-  DCT::Error->throw('Versión no válida.') unless $text =~ $VERSION_RE;
+  DCT::Error->throw(t('err_invalid_request')) unless $text =~ $VERSION_RE;
   return map { int($_) } split /\./, $text;
 }
 
@@ -120,7 +121,7 @@ sub fetch_latest_release {
       $chosen = $release;
     }
   }
-  DCT::Error->throw('No hay una release usable de DCT en GitHub.') unless $chosen;
+  DCT::Error->throw(t('upd_msg_none')) unless $chosen;
   return $chosen;
 }
 
@@ -190,12 +191,12 @@ sub _acquire_lock {
     my @st = stat($LOCK_PATH);
     my $age = time() - ($st[9] // 0);
     if ($age < $INSTALL_TIMEOUT + 60) {
-      DCT::Error->throw('Ya hay una actualización de DCT en curso.');
+      DCT::Error->throw(t('upd_msg_busy'));
     }
     unlink $LOCK_PATH;
   }
   sysopen(my $fh, $LOCK_PATH, O_CREAT | O_EXCL | O_WRONLY, 0600)
-    or DCT::Error->throw('Ya hay una actualización de DCT en curso.');
+    or DCT::Error->throw(t('upd_msg_busy'));
   print {$fh} "$$";
   close $fh;
 }
@@ -206,18 +207,18 @@ sub _release_lock {
 
 sub apply_update {
   my ($target_version, $current) = @_;
-  DCT::Error->throw('Solo admin root puede actualizar DCT.') unless $> == 0;
+  DCT::Error->throw(t('err_admin_only_update')) unless $> == 0;
   my $installed = defined $current ? "$current" : installed_version();
   my $target = defined $target_version ? "$target_version" : '';
   $installed =~ s/^\s+|\s+$//g; $installed =~ s/^v//;
   $target =~ s/^\s+|\s+$//g; $target =~ s/^v//;
   parse_version($installed);
   parse_version($target);
-  DCT::Error->throw('La versión indicada no es más reciente que la instalada.')
+  DCT::Error->throw(t('upd_msg_not_newer'))
     unless version_newer($target, $installed);
 
   my $latest = fetch_latest_release();
-  DCT::Error->throw('La versión pedida ya no es la última publicada en GitHub.')
+  DCT::Error->throw(t('upd_msg_not_latest'))
     unless $latest->{latest} eq $target;
 
   _acquire_lock();
@@ -242,7 +243,7 @@ sub apply_update {
     close $sf;
     my $expected = _checksum_for($sums, 'install-dct.sh');
     my $actual = _sha256_file($installer);
-    DCT::Error->throw('La verificación SHA-256 del instalador falló.')
+    DCT::Error->throw(t('upd_msg_hash'))
       unless $expected eq $actual;
     chmod 0700, $installer;
 
@@ -272,11 +273,11 @@ sub apply_update {
       DCT::Error->throw("La actualización falló: $detail");
     }
     open my $vf, '<', '/usr/local/directadmin/plugins/dct/VERSION'
-      or DCT::Error->throw('La actualización terminó pero VERSION no coincide.');
+      or DCT::Error->throw(t('upd_msg_version'));
     chomp(my $got = <$vf> // '');
     close $vf;
     $got =~ s/\s+//g;
-    DCT::Error->throw('La actualización terminó pero VERSION no coincide.')
+    DCT::Error->throw(t('upd_msg_version'))
       unless $got eq $target;
     1;
   } or do {
@@ -292,7 +293,7 @@ sub apply_update {
     installed   => $target,
     previous    => $installed,
     release_url => $latest->{html_url},
-    message     => "DCT se actualizó a v$target. Recarga el panel de DirectAdmin.",
+    message     => t('upd_msg_ok', version => $target),
   };
 }
 

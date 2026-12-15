@@ -4,8 +4,17 @@ use strict;
 use warnings;
 use DCT::Delete;
 use DCT::Error;
+use DCT::I18N qw(t);
 use DCT::Quota;
 use DCT::Scan;
+
+sub _mail_confirm_ok {
+  my ($confirm) = @_;
+  return 0 unless defined $confirm;
+  return 1 if $confirm eq 'DELETE MAIL' || $confirm eq 'ELIMINAR CORREOS';
+  return 1 if $confirm eq t('confirm_mail_word');
+  return 0;
+}
 use Time::Local qw(timegm_nocheck);
 
 my %SCOPES = map { $_ => 1 } qw(spam_trash all);
@@ -129,8 +138,8 @@ sub delete_mail_by_date {
   my $actor            = $opts{actor};
   my $via              = $opts{via} // 'user';
 
-  DCT::Error->throw("Confirma que el borrado es definitivo y escribe ELIMINAR CORREOS.")
-    unless defined $confirm && $confirm eq 'ELIMINAR CORREOS' && $irreversible_ack;
+  DCT::Error->throw(t('err_confirm_mail'))
+    unless _mail_confirm_ok($confirm) && $irreversible_ack;
   $cutoff = normalize_cutoff($cutoff);
   $scope  = checked_scope($scope);
   if ($scope eq 'all' && !$all_folders_ack) {

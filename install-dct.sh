@@ -2,10 +2,10 @@
 # Instalador público versionado de DCT (también sirve para actualizar).
 set -euo pipefail
 
-VERSION="${1:-${DCT_VERSION:-0.2.0}}"
+VERSION="${1:-${DCT_VERSION:-0.3.0}}"
 VERSION="${VERSION#v}"
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || $# -gt 1 ]]; then
-  echo 'Uso: bash install-dct.sh [0.2.0]' >&2
+  echo 'Uso: bash install-dct.sh [0.3.0]' >&2
   exit 1
 fi
 if [[ "$(id -u)" != 0 ]]; then

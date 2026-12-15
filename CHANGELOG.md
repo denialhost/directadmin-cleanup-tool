@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 2026-12-15
+
+### Added
+- Bilingual UI (English + Chilean Spanish) driven by DirectAdmin `$ENV{LANGUAGE}` via `lib/DCT/I18N.pm`.
+- Message catalog shared by Perl HTML and JS (`window.DCT_CFG.messages`); confirm words follow the UI language.
+- Menu hooks switch **Space cleanup** / **Limpieza de espacio** with DirectAdmin `LANGUAGE` conditionals.
+
+### Changed
+- Plugin version 0.3.0; footer `DCT v0.3.0 · DenialHost`.
+- README documents language detection order and bilingual install/update labels.
+
 ## 0.2.0 — 2026-12-14
 
 ### Added
