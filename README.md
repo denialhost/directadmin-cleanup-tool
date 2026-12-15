@@ -1,67 +1,62 @@
 # DCT · DirectAdmin Cleanup Tool
 
-Plugin **v0.2.0** para **DirectAdmin con skin Evolution**. Cada cliente revisa únicamente su propia cuenta. El panel **admin** (root) permite ayudar cuenta por cuenta, comprobar actualizaciones desde GitHub y aplicarlas con verificación SHA-256. No limpia carpetas del sistema.
+**DCT** is a DirectAdmin plugin (v0.2.0) for the **Evolution** skin. End users review cleanup candidates inside their own home directory. Admin (root) can work account by account, check for GitHub releases, and apply updates with SHA-256 verification. DCT does **not** clean system paths outside customer homes.
 
-Muestra cuota asignada, espacio ocupado/libre y candidatos con nombre, ubicación, bloques ocupados y fecha de modificación. Al seleccionar elementos calcula el ahorro estimado. Después del borrado vuelve a consultar la cuota; no presenta el ahorro estimado como recuperación real verificada.
+It shows quota, used/free space, and candidates (name, path, on-disk size, last modified). Selecting items shows an **estimated** reclaim amount. After deletion, DCT refreshes quota; it does not treat that estimate as a verified reclaim.
 
-Puerto de [CCT · cPanel Cleanup Tool](https://github.com/denialhost/cpanel-cleanup-tool) (mismo autor).
+This is a DirectAdmin port of [CCT · cPanel Cleanup Tool](https://github.com/denialhost/cpanel-cleanup-tool) by the same author. The in-panel UI is in **Spanish**; menu labels below keep the Spanish wording with an English gloss.
 
-## Integración y lectura
+## Features
 
-La barra de uso separa **Correo, Web, Bases de datos, Respaldos, Registros y Otros** cuando el desglose está disponible. El correo se mide con `du` bajo `~/imap` (y `~/mail` si existe). Las bases de datos se consultan con el CLI `mysql` y `--defaults-extra-file=/usr/local/directadmin/conf/my.cnf` cuando el proceso puede leerlo (admin root); en nivel usuario esa categoría puede omitirse.
-
-La entrada de menú es **Limpieza de espacio**. La interfaz va embebida en el skin Evolution (CSS/JS inline). El pie muestra `DCT v0.2.0 · DenialHost` con enlace a [denialhost.com](https://denialhost.com).
-
-## Capturas de pantalla
-
-Capturas de **demostración con datos ficticios** (dominios tipo `ejemplo.cl`). No corresponden a un servidor real ni a cuentas de clientes.
-
-| Listado admin | Cuenta con desglose |
+| Area | What it does |
 | --- | --- |
-| [![Listado demo de cuentas](docs/screenshots/admin-accounts.jpg)](docs/screenshots/admin-accounts.jpg) | [![Vista de cuenta con cuota y desglose](docs/screenshots/account-overview.jpg)](docs/screenshots/account-overview.jpg) |
+| Quota & breakdown | Reads DirectAdmin `user.conf` / `user.usage`, with a `quota -u` fallback at user level when needed. Usage bar categories: **Correo** (mail), **Web**, **Bases de datos** (databases), **Respaldos** (backups), **Registros** (logs), **Otros** (other) when available. |
+| Scan | Trash (`.trash`), rotated logs, backups, Maildir spam/trash. |
+| Delete | Preview + type **`ELIMINAR`** to confirm. Deletes in batches of **100** (DirectAdmin POST body limit ≈ 128 KiB). |
+| Mail by date | Mailboxes under `~/imap/<domain>/<box>/Maildir`; confirm with **`ELIMINAR CORREOS`**. |
+| Admin | Account list, per-account cleanup (privilege drop before disk work), audit viewer, built-in updater. |
+| Reseller | Lists own accounts; full cleanup of another user’s home needs login-as or admin. |
+| Audit | JSONL logs at `~/.dct/audit/YYYY-MM.log` in each account home. |
 
-| Análisis y candidatos | Confirmación de borrado |
+Menu entry: **Limpieza de espacio** (“Space cleanup”). Footer: `DCT v0.2.0 · DenialHost` (link to [denialhost.com](https://denialhost.com)).
+
+## Screenshots
+
+Demo screenshots with **fictional** data (domains like `ejemplo.cl`). They are not from a live customer server.
+
+| Admin account list | Account overview |
 | --- | --- |
-| [![Resultados de análisis](docs/screenshots/analysis-results.jpg)](docs/screenshots/analysis-results.jpg) | [![Diálogo ELIMINAR](docs/screenshots/delete-confirm.jpg)](docs/screenshots/delete-confirm.jpg) |
+| [![Admin account list](docs/screenshots/admin-accounts.jpg)](docs/screenshots/admin-accounts.jpg) | [![Quota and usage breakdown](docs/screenshots/account-overview.jpg)](docs/screenshots/account-overview.jpg) |
 
-[Ver la sección Actualizaciones del panel admin](docs/screenshots/updates.jpg).
+| Scan results | Delete confirmation |
+| --- | --- |
+| [![Analysis results](docs/screenshots/analysis-results.jpg)](docs/screenshots/analysis-results.jpg) | [![ELIMINAR confirmation dialog](docs/screenshots/delete-confirm.jpg)](docs/screenshots/delete-confirm.jpg) |
 
-## Instalación desde GitHub
+[Admin **Actualizaciones** (Updates) panel](docs/screenshots/updates.jpg).
 
-Repositorio: [denialhost/directadmin-cleanup-tool](https://github.com/denialhost/directadmin-cleanup-tool). Descargas: [releases](https://github.com/denialhost/directadmin-cleanup-tool/releases).
+## Requirements
 
-Como **root** en cada servidor DirectAdmin (Evolution, Perl 5.26+):
+- DirectAdmin 1.7x with **Evolution**
+- AlmaLinux 8 (or compatible) with **Perl 5.26+** (CGI, JSON::PP; no `DBD::mysql`)
+- `curl`, `sha256sum`, `tar`, `du` (recommended: `nice`, `ionice`, `timeout`)
+- `plugins_allowed_run_as=1` when using `admin_run_as=root` (default on recent DirectAdmin)
+- Install and update as **root** on the DirectAdmin server
+
+## Installation
+
+Repository: [denialhost/directadmin-cleanup-tool](https://github.com/denialhost/directadmin-cleanup-tool). Packages: [Releases](https://github.com/denialhost/directadmin-cleanup-tool/releases).
+
+As **root**:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/denialhost/directadmin-cleanup-tool/releases/download/v0.2.0/install-dct.sh \
-  -o /root/install-dct.sh
-bash /root/install-dct.sh 0.2.0
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/denialhost/directadmin-cleanup-tool/releases/download/v0.2.0/install-dct.sh -o /root/install-dct.sh && bash /root/install-dct.sh 0.2.0
 ```
 
-El instalador descarga `dct-0.2.0.tar.gz` y `SHA256SUMS`, verifica SHA-256, instala en `/usr/local/directadmin/plugins/dct` y deja la propiedad `diradmin:diradmin`. Si ya había una versión, la respalda temporalmente y la restaura si falla el proceso. Para actualizar a una versión nueva, vuelve a ejecutar el instalador con ese número. No hay actualizaciones automáticas en segundo plano.
+The installer downloads `dct-0.2.0.tar.gz` and `SHA256SUMS`, verifies SHA-256, installs into `/usr/local/directadmin/plugins/dct`, and sets ownership to `diradmin:diradmin`. If a previous version exists, it keeps a temporary backup and restores it if install fails. Re-run with a newer version number to upgrade. There is no background auto-update.
 
-Tras instalar, cada usuario verá **Limpieza de espacio** en el menú. En **Admin → Limpieza de espacio** puedes listar cuentas, analizar/borrar y usar **Actualizaciones**.
+After install, users see **Limpieza de espacio** in the menu. Admins use **Admin → Limpieza de espacio** to list accounts and open **Actualizaciones** (Updates).
 
-## Actualización
-
-### Desde el panel admin
-
-1. Entra como admin root a **Limpieza de espacio**.
-2. En **Actualizaciones**, pulsa **Buscar actualización**.
-3. Si hay una release usable, pulsa **Actualizar a vX.Y.Z** y confirma.
-
-El panel descarga `install-dct.sh` + `SHA256SUMS`, verifica el hash, ejecuta el instalador y comprueba `VERSION`. Usa el mismo token CSRF de sesión que el resto de acciones.
-
-### Por comando
-
-```bash
-bash /root/install-dct.sh 0.2.0
-```
-
-(o la versión concreta publicada).
-
-## Instalación manual / Plugin Manager
+### Manual / Plugin Manager
 
 ```bash
 tar -xzf dct-0.2.0.tar.gz
@@ -69,90 +64,94 @@ cd dct
 bash scripts/install.sh
 ```
 
-También puedes empaquetar el directorio e instalarlo con el **Plugin Manager** de DirectAdmin. El `id` del plugin es `dct`.
+You can also package the tree and install it with DirectAdmin’s Plugin Manager. Plugin id: `dct`.
 
-## Desinstalación
+## Updating
+
+### From the admin panel
+
+1. Sign in as admin (root) and open **Limpieza de espacio**.
+2. Under **Actualizaciones**, click **Buscar actualización** (“Check for update”).
+3. If a usable release is found, click **Actualizar a vX.Y.Z** (“Update to …”) and confirm.
+
+The panel downloads `install-dct.sh` and `SHA256SUMS`, verifies the hash, runs the installer, and checks `VERSION`. It uses the same session CSRF token as other actions.
+
+### From the command line
+
+```bash
+bash /root/install-dct.sh 0.2.0
+```
+
+Use the published version you want (for example `0.2.1` when available).
+
+## Uninstall
 
 ```bash
 bash /usr/local/directadmin/plugins/dct/scripts/uninstall.sh
 ```
 
-Desactiva el plugin (`active=no`). No borra los registros `~/.dct/audit` de las cuentas. Puedes eliminar después `/usr/local/directadmin/plugins/dct` si ya no lo necesitas.
+This sets `active=no` in `plugin.conf`. It does **not** remove `~/.dct/audit` logs. You may delete `/usr/local/directadmin/plugins/dct` afterward if you no longer need the plugin.
 
-## Requisitos
+## Security notes
 
-- DirectAdmin 1.7x con skin **Evolution**
-- AlmaLinux 8 (u compatible) con **Perl 5.26+** (CGI, JSON::PP; sin DBD::mysql)
-- `curl`, `sha256sum`, `tar`, `du`; recomendados `nice`, `ionice`, `timeout`
-- `plugins_allowed_run_as=1` si usas `admin_run_as=root` (por defecto en DA recientes)
-- Utiliza **Perl**, no el PHP empaquetado: mejor control de `openat`/`O_NOFOLLOW`, drop de privilegios y respuestas `.raw`
+- Path work stays under the account home via `openat` / `O_NOFOLLOW` / `unlinkat` (no following symlinks out of the home).
+- User actions run as that UID; admin starts as root and drops privileges before disk work.
+- DirectAdmin does not forward custom HTTP headers for plugins. CSRF uses a session token from `SESSION_ID` / `SESSION_KEY` / `USERNAME`, embedded as `window.DCT_CFG`, sent as `?csrf=`, plus a same-host `Referer` check.
+- Identity comes from `USERNAME` (also accepts `REMOTE_USER` / `HTTP_REMOTE_USER` when present).
+- POST bodies are form-urlencoded `payload=<json>` (DirectAdmin `POST` env, max ~128 KiB).
+- Commands run as argument lists (`open3` / `curl`); DOM uses `textContent` / `createElement` (no `innerHTML` of server data).
+- Deletes require preview and explicit confirmation; deletions are audited; measurements use `nice` / `ionice` / `timeout` where available.
+- Release builds ship without debug endpoints.
 
-## Funciones
+## Troubleshooting
 
-| Área | Descripción |
-| --- | --- |
-| Cuota y desglose | `user.conf` / `user.usage`, con fallback a `quota -u` en nivel usuario |
-| Análisis | Papelera (`.trash`), logs rotados, respaldos, spam/papelera Maildir |
-| Borrado | Vista previa + confirmación `ELIMINAR`; lotes de **100** (límite POST de DA ≈ 128 KiB) |
-| Correo por fecha | Cuentas bajo `~/imap/<domain>/<box>/Maildir`; `ELIMINAR CORREOS` |
-| Admin | Listado, impersonación con drop de privilegios, auditoría, actualizaciones |
-| Reseller | Listado de cuentas propias; el borrado completo sobre homes ajenos requiere login-as o admin |
-| Auditoría | `~/.dct/audit/YYYY-MM.log` (JSONL) |
+**Menu entry missing**  
+Confirm the plugin is active (`active=yes` in `plugin.conf`) and reload DirectAdmin. Users need Evolution; the plugin id is `dct`.
 
-## Seguridad
+**Quota looks empty or wrong as a user**  
+DCT prefers DirectAdmin usage files, then falls back to `quota -u`. Database sizes need readable MySQL defaults (typically admin/root); at user level that category may be omitted.
 
-- Contención con `openat` / `O_NOFOLLOW` / `unlinkat` bajo el home (sin seguir symlinks hacia fuera).
-- Acciones de usuario como ese UID; admin root hace drop antes del trabajo en disco.
-- DirectAdmin **no** reenvía `Content-Type` ni cabeceras custom: el anti-CSRF usa un token de sesión (`SESSION_ID`/`SESSION_KEY`/`USERNAME`) incrustado como `window.DCT_CFG` y enviado en `?csrf=`, más comprobación de `Referer` del mismo host.
-- Identidad desde `USERNAME` (también se acepta `REMOTE_USER` / `HTTP_REMOTE_USER` si existen).
-- POST form-urlencoded `payload=<json>` (cuerpo en la variable de entorno `POST`, máx. ~128 KiB).
-- Entradas allowlist; ejecución solo en forma de lista (`open3` / `curl`).
-- DOM con `textContent` / `createElement` (sin `innerHTML` de datos del servidor).
-- Vista previa y confirmación explícita; auditoría de borrados; `nice`/`ionice`/`timeout` en mediciones.
-- Sin endpoints de debug en el release.
+**Delete or large selection fails**  
+Keep batches small (UI uses 100). DirectAdmin caps the POST environment at about 128 KiB.
 
-## Diferencias respecto a CCT (cPanel)
+**In-panel update fails**  
+Only admin/root can update. Confirm GitHub releases are reachable from the server, the release has the four assets (`dct-X.Y.Z.tar.gz`, `SHA256SUMS`, `install-dct.sh`, `VERSION`), and no other update holds the lockfile.
 
-| CCT | DCT |
-| --- | --- |
-| Python + LiveAPI/UAPI | Perl + FS / `user.conf` / mysql CLI / `quota -u` |
-| Correo `~/mail` + expunge UAPI | `~/imap/.../Maildir` + unlink tras revalidar UID/huella |
-| Lotes de borrado 250 | Lotes de **100** (límite POST de DirectAdmin) |
-| Batch SQLite | Inventario JSONL en `/tmp/dct-batch-UID` |
-| WHM update in-app | Panel admin `update_check` / `update_apply` + `install-dct.sh` |
-
-## Comprobaciones
-
-```bash
-export PERL5LIB=$PWD/lib
-find lib -name '*.pm' -print0 | xargs -0 -n1 perl -c
-perl -c admin/index.html admin/api.raw user/index.html user/api.raw
-node --check assets/app.bundle.js assets/admin.bundle.js
-bash -n install-dct.sh scripts/*.sh
-python3 tools/package.py
-```
-
-Smoke API (en el servidor, con sesión simulada):
+**API smoke check (on the server)**  
 
 ```bash
 cd /usr/local/directadmin/plugins/dct
 env -i PATH="$PATH" PERL5LIB="$PWD/lib" \
-  USERNAME=USUARIO SESSION_ID=demo SESSION_KEY=demo \
+  USERNAME=USER SESSION_ID=demo SESSION_KEY=demo \
   REQUEST_METHOD=GET QUERY_STRING='action=quota' \
   HTTP_HOST=127.0.0.1 \
   ./user/api.raw | head
 ```
 
-La primera línea de cada `.raw` debe ser `HTTP/1.1 …` y debe haber una línea en blanco antes del JSON.
+Each `.raw` response should start with `HTTP/1.1 …` and a blank line before the JSON body.
 
-## Publicar una release
+## Compared with CCT (cPanel)
 
-1. Actualiza `VERSION`, `plugin.conf`, constantes en `lib/DCT.pm`, pies de página y este README.
-2. Publica en GitHub un release con etiqueta `v` + versión (p. ej. `v0.2.0`) apuntando al commit revisado.
-3. El workflow valida y adjunta `dct-VERSION.tar.gz`, `install-dct.sh`, `VERSION` y `SHA256SUMS` (LF) a esa release.
+| CCT | DCT |
+| --- | --- |
+| Python + LiveAPI/UAPI | Perl + filesystem / `user.conf` / `mysql` CLI / `quota -u` |
+| Mail under `~/mail` + UAPI expunge | `~/imap/.../Maildir` + unlink after UID/fingerprint checks |
+| Delete batches of 250 | Batches of **100** (DirectAdmin POST limit) |
+| SQLite batch store | JSONL inventory under `/tmp/dct-batch-UID` |
+| WHM in-app update | Admin **Actualizaciones** → `install-dct.sh` |
 
-## Referencias
+## Publishing a release (maintainers)
 
-- [Estructura de plugins DirectAdmin](https://docs.directadmin.com/developer/plugins/structure.html)
-- [CCT (origen cPanel)](https://github.com/denialhost/cpanel-cleanup-tool)
-- [DenialHost](https://denialhost.com)
+1. Bump `VERSION`, `plugin.conf`, `lib/DCT.pm`, footers, and this README.
+2. Create a GitHub release tagged `v` + version (for example `v0.2.0`) on the reviewed commit.
+3. The release workflow validates the tree and attaches `dct-VERSION.tar.gz`, `install-dct.sh`, `VERSION`, and `SHA256SUMS` (LF line endings).
+
+## License
+
+No `LICENSE` file is published in this repository yet. Check the [GitHub project](https://github.com/denialhost/directadmin-cleanup-tool) for the licensing terms the owner applies.
+
+## Credits
+
+Built by **[DenialHost](https://denialhost.com)**.  
+Based on [CCT · cPanel Cleanup Tool](https://github.com/denialhost/cpanel-cleanup-tool).  
+DirectAdmin plugin layout: [plugin structure docs](https://docs.directadmin.com/developer/plugins/structure.html).
